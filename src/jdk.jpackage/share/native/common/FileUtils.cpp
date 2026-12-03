@@ -25,8 +25,22 @@
 
 #include <memory>
 #include <algorithm>
+#include <cstdlib>
 
 #include "FileUtils.h"
+#include "ErrorHandling.h"
+#include "jdk_util.h"
+
+#if defined(WINDOWS)
+#include "WinNamespacePrefix.h"
+
+// Avoid the ANSI conversion performed by JDK_Canonicalize on Windows.
+extern "C" WCHAR*
+wcanonicalize(const WCHAR *orig_path, WCHAR *result, int size);
+#else
+#include <limits.h>
+#endif
+
 
 namespace FileUtils {
 
@@ -135,6 +149,86 @@ tstring normalizePath(tstring v) {
 #else
     return v;
 #endif
+}
+
+
+#if defined(WINDOWS)
+namespace {
+
+// Mimic java.io.WinNTFileSystem.stripLongOrUNCPrefix()
+tstring stripLongOrUNCPrefix(const tstring& path) {
+    NamespacePrefix prefix(path);
+    switch (prefix.type()) {
+    case NamespacePrefix::EXTENDED_UNC:
+        return tstring(_T("\\\\")) + path.substr(prefix.value().size());
+    case NamespacePrefix::EXTENDED_PATH:
+        return path.substr(prefix.value().size());
+    case NamespacePrefix::VOLUME_GUID:
+        JP_THROW(CRTError::err(EINVAL).create(tstrings::any()
+                << "Failed to canonicalize \"" << path << "\""));
+    default:
+        return path;
+    }
+}
+
+int
+JDK_Canonicalize(const WCHAR *orig, WCHAR *out, int len) {
+
+    auto result = wcanonicalize(orig, out, len);
+    if (!result) {
+        return -1;
+    }
+
+    if (result != out) {
+        // wcanonicalize() allocated its own buffer.
+        const std::unique_ptr<WCHAR, decltype(&std::free)> allocatedResult(
+                result, std::free);
+        auto resultLen = wcslen(result);
+        if (resultLen >= len) {
+            JP_THROW(tstrings::any()
+                    << "wcanonicalize() returnd a string with "
+                    << resultLen
+                    << "characters in the internal buffer exceeding the capacity of "
+                    << len
+                    << "characters in the output buffer");
+        }
+
+        std::memcpy(out, result, (resultLen + 1) * sizeof(WCHAR));
+    }
+
+    return 0;
+}
+
+} // namespace
+#endif
+
+tstring canonicalizePath(const tstring& v) {
+
+#if defined(WINDOWS)
+    // Allocate large enough buffer.
+    // See https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation
+    std::vector<WCHAR> buffer(32768);
+
+    // stripLongOrUNCPrefix() prevents wcanonicalize() from failing on extended-prefix paths.
+    const auto absolutePath = stripLongOrUNCPrefix(FileUtils::toAbsolutePath(v));
+#else
+    std::vector<char> buffer(PATH_MAX + 1);
+
+    const auto absolutePath = FileUtils::toAbsolutePath(v);
+#endif
+
+    errno = 0;
+    const auto status = JDK_Canonicalize(
+            absolutePath.c_str(), buffer.data(), static_cast<int>(buffer.size()));
+    const auto errorCode = errno;
+    LPCTSTR result = status == 0 ? buffer.data() : nullptr;
+
+    if (!result) {
+        JP_THROW(CRTError::err(errorCode == 0 ? EIO : errorCode).create(tstrings::any()
+                << "Failed to canonicalize \"" << v << "\""));
+    }
+
+    return result;
 }
 
 

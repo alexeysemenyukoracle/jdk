@@ -23,24 +23,13 @@
  * questions.
  */
 
-#include <limits.h>
-#include <unistd.h>
-#include "UnixSysInfo.h"
 #include "FileUtils.h"
-#include "ErrorHandling.h"
+#include "UnixSysInfo.h"
 
 namespace SysInfo {
 
 tstring getProcessModulePath() {
-    const char* path = "/proc/self/exe";
-    char buffer[PATH_MAX] = { 0 };
-    ssize_t len = readlink(path, buffer, sizeof(buffer));
-    if (len < 0) {
-        JP_THROW(CRTError(tstrings::any() << "readlink(" << path
-                << ") failed"));
-    }
-
-    return tstring(buffer, len);
+    return FileUtils::canonicalizePath("/proc/self/exe");
 }
 
 tstring_array getCommandArgs(CommandArgProgramNameMode progNameMode) {

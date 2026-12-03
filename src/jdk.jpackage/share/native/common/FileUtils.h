@@ -53,6 +53,11 @@ namespace FileUtils {
      */
     tstring normalizePath(tstring v);
 
+    // Returns the canonical version of the given path.
+    // Resolves symlinks, collapses './' and '../' path components.
+    // On Windows removes leading extended path prefixes (\\?\ and \\?\UNC\).
+    tstring canonicalizePath(const tstring& v);
+
     // Returns suffix of the path. If the given path has a suffix the first
     // character of the return value is '.'.
     // Otherwise return value if empty string.
