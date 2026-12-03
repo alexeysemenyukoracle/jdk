@@ -51,8 +51,7 @@ tstring toAbsolutePath(const tstring& path) {
             return result;
         }
 
-        JP_THROW(tstrings::any() << "getcwd() failed. Error: "
-                << lastCRTError());
+        JP_THROW(CRTError::err().create(tstrings::any() << "getcwd() failed"));
     }
 
     if (isDirSeparator(path[0])) {

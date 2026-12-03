@@ -27,6 +27,7 @@
 #define ErrorHandling_h
 
 
+#include <cerrno>
 #include <stdexcept>
 
 #include "SourceCodePos.h"
@@ -60,6 +61,42 @@ std::string makeMessage(const std::runtime_error& e, const SourceCodePos& pos);
 std::string joinErrorMessages(const std::string& a, const std::string& b);
 
 std::string lastCRTError();
+
+
+class CRTError : public std::runtime_error {
+private:
+    CRTError(const tstrings::any& msg, int errorCode=errno);
+public:
+    int errorCode() const {
+        return theErrorCode;
+    }
+
+    class Builder {
+    public:
+        Builder(): errorCode(errno) {
+        }
+
+        Builder(int v): errorCode(v) {
+        }
+
+        CRTError create(const tstrings::any& msg) {
+            return CRTError(msg, errorCode);
+        }
+    private:
+        int errorCode;
+    };
+
+    static Builder err() {
+        return Builder();
+    }
+
+    static Builder err(int errorCode) {
+        return Builder(errorCode);
+    }
+
+private:
+    int theErrorCode;
+};
 
 
 class JpErrorBase {

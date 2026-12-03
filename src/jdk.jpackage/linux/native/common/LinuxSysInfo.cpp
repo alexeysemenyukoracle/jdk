@@ -36,8 +36,8 @@ tstring getProcessModulePath() {
     char buffer[PATH_MAX] = { 0 };
     ssize_t len = readlink(path, buffer, sizeof(buffer));
     if (len < 0) {
-        JP_THROW(tstrings::any() << "readlink(" << path
-                << ") failed. Error: " << lastCRTError());
+        JP_THROW(CRTError(tstrings::any() << "readlink(" << path
+                << ") failed"));
     }
 
     return tstring(buffer, len);

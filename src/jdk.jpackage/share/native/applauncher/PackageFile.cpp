@@ -43,8 +43,9 @@ PackageFile PackageFile::loadFromAppDir(const tstring& appDirPath) {
                                   << "\" package file");
         std::ifstream input(packageFilePath);
         if (!input.good()) {
-            JP_THROW(tstrings::any() << "Error opening \"" << packageFilePath
-                    << "\" file: " << lastCRTError());
+            JP_THROW(CRTError::err().create(tstrings::any()
+                    << "Opening \"" << packageFilePath
+                    << "\" file failed"));
         }
 
         std::string utf8line;

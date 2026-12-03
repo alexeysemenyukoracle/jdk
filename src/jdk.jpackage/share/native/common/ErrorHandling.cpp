@@ -143,14 +143,37 @@ std::string joinErrorMessages(const std::string& a, const std::string& b) {
 }
 
 
-std::string lastCRTError() {
+namespace {
+
+std::string crtErrorToString(int crtError) {
 #ifndef _WIN32
-    return strerror(errno);
+    return strerror(crtError);
 #else
     TCHAR buffer[2048];
-    if (0 == _tcserror_s(buffer, errno)) {
+    if (0 == _tcserror_s(buffer, crtError)) {
         return (tstrings::any() << buffer).str();
     }
     return "";
 #endif
+}
+
+} // namespace
+
+std::string lastCRTError() {
+    return crtErrorToString(errno);
+}
+
+
+namespace {
+
+std::string makeMessage(const std::string& msg, int crtError) {
+
+    return joinErrorMessages(msg, (tstrings::any() << "Error: " << crtErrorToString(crtError)).str());
+}
+
+} // namespace
+
+CRTError::CRTError(const tstrings::any& msg, int errorCode):
+        std::runtime_error(makeMessage(msg.str(), errorCode)),
+        theErrorCode(errorCode) {
 }
