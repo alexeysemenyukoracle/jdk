@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -60,13 +60,13 @@ void initJvmLauncher() {
     // Create JVM launcher and save in global variable.
     AppLauncher appLauncher = AppLauncher()
         .setImageRoot(appImageRoot)
-        .addJvmLibName(_T("Contents/Home/lib/libjli.dylib"))
+        .addJvmLibName(_T("lib/libjli.dylib"))
         // add backup - older version such as JDK11 have it in jli sub-dir
-        .addJvmLibName(_T("Contents/Home/lib/jli/libjli.dylib"))
+        .addJvmLibName(_T("lib/jli/libjli.dylib"))
         .setAppDir(appDirPath)
         .setLibEnvVariableName(_T("DYLD_LIBRARY_PATH"))
         .setDefaultRuntimePath(FileUtils::mkpath() << appImageRoot
-                << _T("Contents/runtime"));
+                << _T("Contents/runtime/Contents/Home"));
 
     if (!pkgFile.getPackageName().empty()) {
         tstring homeDir;
