@@ -34,7 +34,9 @@ struct WndHandleDeleter {
     typedef HANDLE pointer;
 
     void operator()(HANDLE h) {
-        ::CloseHandle(h);
+        if (h != NULL && h != INVALID_HANDLE_VALUE) {
+            ::CloseHandle(h);
+        }
     }
 };
 
