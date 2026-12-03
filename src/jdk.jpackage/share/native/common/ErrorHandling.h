@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, 2020, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2019, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -27,6 +27,7 @@
 #define ErrorHandling_h
 
 
+#include <cerrno>
 #include <stdexcept>
 
 #include "SourceCodePos.h"
@@ -62,10 +63,30 @@ std::string joinErrorMessages(const std::string& a, const std::string& b);
 std::string lastCRTError();
 
 
+class CRTError : public std::runtime_error {
+public:
+    CRTError(int errorCode, const tstrings::any& msg);
+
+    int errorCode() const {
+        return theErrorCode;
+    }
+
+private:
+    int theErrorCode;
+};
+
+
 class JpErrorBase {
 public:
     virtual const char* rawMessage() const throw() = 0;
 };
+
+
+#define JP_THROW_CRT_ERROR(msg) \
+    do { \
+        const auto jpCapturedErrno = errno; \
+        JP_THROW(CRTError(jpCapturedErrno, (msg))); \
+    } while (false)
 
 
 template <class Base>

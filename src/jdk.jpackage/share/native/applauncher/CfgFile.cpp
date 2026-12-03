@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -198,8 +198,8 @@ private:
 CfgFile CfgFile::load(const tstring& path) {
     std::ifstream input(path.c_str());
     if (!input.good()) {
-        JP_THROW(tstrings::any() << "Error opening \"" << path << "\" file: "
-                << lastCRTError());
+        JP_THROW_CRT_ERROR(tstrings::any()
+                << "Opening \"" << path << "\" file failed");
     }
 
     CfgFile cfgFile;
@@ -261,8 +261,10 @@ CfgFile CfgFile::load(const tstring& path) {
 
     if (!input.eof()) {
         // Failed to process file up to the end.
-        JP_THROW(tstrings::any() << "Failed to read \"" << path
-                << "\" file up to the end: " << lastCRTError());
+        JP_THROW_CRT_ERROR(tstrings::any()
+                << "Failed to read \""
+                << path
+                << "\" file up to the end");
     }
 
     purgeSection();

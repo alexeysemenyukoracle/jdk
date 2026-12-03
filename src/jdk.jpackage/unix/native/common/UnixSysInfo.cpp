@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2021, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -57,8 +57,8 @@ bool isEnvVariableSet(const tstring& name) {
 
 void setEnvVariable(const tstring& name, const tstring& value) {
     if (::setenv(name.c_str(), value.c_str(), 1) != 0) {
-        JP_THROW(tstrings::any() << "setenv(" << name << ", " << value
-                                    << ") failed. Error: " << lastCRTError());
+        JP_THROW_CRT_ERROR(tstrings::any()
+                << "setenv(" << name << ", " << value << ") failed");
     }
 }
 

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -37,8 +37,8 @@ tstring getRealPath(const std::vector<char>& in) {
 
     struct stat sb;
     if (lstat(in.data(), &sb) == -1) {
-        JP_THROW(tstrings::any() << "lstat(" << in.data()
-                << ") failed. Error: " << lastCRTError());
+        JP_THROW_CRT_ERROR(tstrings::any() << "lstat(" << in.data()
+                << ") failed");
     }
 
     // readlink() will fail if called on real path, so if we have real path, then just
@@ -50,8 +50,8 @@ tstring getRealPath(const std::vector<char>& in) {
     // Get real path, since _NSGetExecutablePath can return symbolic link
     ssize_t len = readlink(in.data(), out.data(), PATH_MAX);
     if (len < 0) {
-        JP_THROW(tstrings::any() << "readlink(" << in.data()
-                << ") failed. Error: " << lastCRTError());
+        JP_THROW_CRT_ERROR(tstrings::any() << "readlink(" << in.data()
+                << ") failed");
     }
 
     return tstring(out.data(), len);

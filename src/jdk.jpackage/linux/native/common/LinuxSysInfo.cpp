@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -36,8 +36,8 @@ tstring getProcessModulePath() {
     char buffer[PATH_MAX] = { 0 };
     ssize_t len = readlink(path, buffer, sizeof(buffer));
     if (len < 0) {
-        JP_THROW(tstrings::any() << "readlink(" << path
-                << ") failed. Error: " << lastCRTError());
+        JP_THROW_CRT_ERROR(tstrings::any() << "readlink(" << path
+                << ") failed");
     }
 
     return tstring(buffer, len);

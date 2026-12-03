@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2022, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -43,8 +43,9 @@ PackageFile PackageFile::loadFromAppDir(const tstring& appDirPath) {
                                   << "\" package file");
         std::ifstream input(packageFilePath);
         if (!input.good()) {
-            JP_THROW(tstrings::any() << "Error opening \"" << packageFilePath
-                    << "\" file: " << lastCRTError());
+            JP_THROW_CRT_ERROR(tstrings::any()
+                    << "Opening \"" << packageFilePath
+                    << "\" file failed");
         }
 
         std::string utf8line;
