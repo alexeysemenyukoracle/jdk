@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2019, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -34,7 +34,9 @@ struct WndHandleDeleter {
     typedef HANDLE pointer;
 
     void operator()(HANDLE h) {
-        ::CloseHandle(h);
+        if (h != NULL && h != INVALID_HANDLE_VALUE) {
+            ::CloseHandle(h);
+        }
     }
 };
 
