@@ -35,6 +35,7 @@
 #include "JvmLauncher.h"
 #include "Log.h"
 #include "PackageFile.h"
+#include "RuntimeValidator.h"
 #include "UnixSysInfo.h"
 
 
@@ -48,6 +49,49 @@ void launchJvm() {
     // arguments passed into JLI_Launch() call.
     // Jvm::launch() calls JLI_Launch() triggering thread spawning.
     jvmLauncher->launch();
+}
+
+// Mimics TruncatePath() and findLastPathComponent() in java_md_macosx.m
+
+size_t findLastPathComponent(const tstring& str, const tstring& comp) {
+
+    auto lastPos = tstring::npos;
+
+    for (auto pos = str.find(comp); pos != tstring::npos; pos = str.find(comp, pos + comp.size())) {
+        lastPos = pos;
+    }
+
+    return lastPos;
+}
+
+tstring TruncatePath(const tstring& str) {
+
+    for (const tstring& component : { "/bin/", "/lib/" }) {
+        const auto lastPos = findLastPathComponent(str, component);
+        if (lastPos != tstring::npos) {
+            return str.substr(0, lastPos);
+        }
+    }
+
+    return tstring();
+}
+
+void checkRuntimeSelection(const AppImage& appImage, const Jvm& jvm) {
+
+    auto validator = RuntimeValidator()
+            .outerRuntime(appImage, [](const AppImage& appImage) {
+                return TruncatePath(appImage.root());
+            })
+            .javaDllPath("lib/libjava.dylib");
+
+    const auto isRuntimeDynamic = FileUtils::isFileExists(
+            FileUtils::mkpath() << jvm.getRuntimeRoot() << "lib/libjava.dylib");
+
+    if (!isRuntimeDynamic) {
+        validator.outerRuntimeProbeFile("lib/jvm.cfg");
+    }
+
+    validator.validate(jvm);
 }
 
 const tstring::const_pointer jvmLibNames[] = {
@@ -139,6 +183,8 @@ void initJvmLauncher() {
     adjustRuntimePath(*cfgFile);
 
     jvmLauncher = appLauncher.setCfgFile(cfgFile.get()).createJvmLauncher();
+
+    checkRuntimeSelection(appImage, *jvmLauncher);
 
     // Kick start JVM launching. The function wouldn't return!
     launchJvm();

@@ -39,6 +39,7 @@
 #include "Executor.h"
 #include "FileUtils.h"
 #include "PackageFile.h"
+#include "RuntimeValidator.h"
 #include "UniqueHandle.h"
 #include "ErrorHandling.h"
 #include "WinSysInfo.h"
@@ -267,6 +268,26 @@ void enableConsoleCtrlHandler(bool enable) {
 }
 
 
+void checkRuntimeSelection(const AppImage& appImage, const Jvm& jvm) {
+
+    const auto getOuterRuntime = [](const AppImage& appImage) {
+        auto outerRuntime = FileUtils::dirname(appImage.root());
+        if (!outerRuntime.empty() && outerRuntime.back() == _T(':')) {
+            // FileUtils::dirname("C:\b") returns "C:", which is drive-relative.
+            // It unintentionally converts an absolute path into a relative path.
+            // Restore the root separator to keep the path absolute.
+            outerRuntime += _T('\\');
+        }
+        return outerRuntime;
+    };
+
+    RuntimeValidator()
+            .outerRuntime(appImage, getOuterRuntime)
+            .javaDllPath(_T("bin\\java.dll"))
+            .validate(jvm);
+}
+
+
 void launchApp() {
     // [RT-31061] otherwise UI can be left in back of other windows.
     ::AllowSetForegroundWindow(ASFW_ANY);
@@ -292,6 +313,8 @@ void launchApp() {
     const bool restart = needRestartLauncher(appLauncher, dummyCfgFile);
 
     std::unique_ptr<Jvm> jvm(appLauncher.createJvmLauncher());
+
+    checkRuntimeSelection(appImage, *jvm);
 
     if (restart) {
         jvm->setEnvVariables();
