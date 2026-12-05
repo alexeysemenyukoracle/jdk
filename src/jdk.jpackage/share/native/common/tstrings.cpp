@@ -30,6 +30,9 @@
 
 #include "tstrings.h"
 #include "ErrorHandling.h"
+#if defined(WINDOWS)
+#include "WinErrorHandling.h"
+#endif
 
 
 namespace tstrings {
@@ -143,13 +146,43 @@ void split(tstring_array &strVector, const tstring &str,
  * Convert uppercase letters to lowercase
  */
 tstring toLower(const tstring& str) {
-    tstring lower(str);
-    tstring::iterator ok = std::transform(lower.begin(), lower.end(),
-                                          lower.begin(), tolower);
-    if (ok!=lower.end()) {
-        lower.resize(0);
+#ifdef TSTRINGS_WITH_WCHAR
+    if (str.empty()) {
+        return str;
     }
+
+    const auto conv = [&](WCHAR* out, int capacity) {
+        const auto result = LCMapStringEx(
+                LOCALE_NAME_INVARIANT,
+                LCMAP_LOWERCASE,
+                str.c_str(),
+                static_cast<int>(str.size()),
+                out,
+                capacity,
+                nullptr,
+                nullptr,
+                0);
+        if (!result) {
+            JP_THROW(SysError(tstrings::any()
+                    << "LCMapStringEx(" << capacity << ") failed", LCMapStringEx));
+        }
+        if (out && capacity < result) {
+            JP_THROW(tstrings::any()
+                    << "LCMapStringEx(" << capacity << "): " << result);
+        }
+        return result;
+    };
+
+    std::vector<WCHAR> lower(conv(nullptr, 0));
+    return tstring(lower.data(), conv(&lower[0], static_cast<int>(lower.size())));
+#else
+    tstring lower(str);
+    // See https://en.cppreference.com/cpp/string/byte/tolower
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+            [](unsigned char c){ return std::tolower(c); }
+    );
     return lower;
+#endif
 }
 
 
