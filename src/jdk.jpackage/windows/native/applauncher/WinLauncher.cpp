@@ -29,6 +29,7 @@
 #include <windows.h>
 
 #include "CfgFile.h"
+#include "AppImage.h"
 #include "AppLauncher.h"
 #include "JvmLauncher.h"
 #include "Log.h"
@@ -292,17 +293,17 @@ void launchApp() {
     // [RT-31061] otherwise UI can be left in back of other windows.
     ::AllowSetForegroundWindow(ASFW_ANY);
 
-    const tstring launcherPath = adjustUncPathPrefix(SysInfo::getProcessModulePath());
-    const tstring appImageRoot = FileUtils::dirname(launcherPath);
-    const tstring appDirPath = FileUtils::mkpath() << appImageRoot << _T("app");
+    const auto appImage = AppImage::fromAppLauncher(adjustUncPathPrefix(SysInfo::getProcessModulePath()));
+    const tstring appDirPath = FileUtils::mkpath() << appImage.root() << _T("app");
 
     const PackageFile pkgFile = PackageFile::loadFromAppDir(appDirPath);
 
-    AppLauncher appLauncher = AppLauncher(launcherPath).setImageRoot(appImageRoot)
+    AppLauncher appLauncher = AppLauncher(appImage.launcher())
+        .setImageRoot(appImage.root())
         .addJvmLibName(_T("bin\\jli.dll"))
         .setAppDir(appDirPath)
         .setLibEnvVariableName(_T("PATH"))
-        .setDefaultRuntimePath(FileUtils::mkpath() << appImageRoot
+        .setDefaultRuntimePath(FileUtils::mkpath() << appImage.root()
             << _T("runtime"));
 
     if (!pkgFile.getPackageName().empty()) {
@@ -337,7 +338,7 @@ void launchApp() {
                                                     SetInformationJobObject));
         }
 
-        Executor exec(launcherPath);
+        Executor exec(appImage.launcher());
         exec.visible(true).withJobObject(jobHandle.get()).suspended(true).inherit(true);
         const auto args = SysInfo::getCommandArgs();
         std::for_each(args.begin(), args.end(), [&exec] (const tstring& arg) {

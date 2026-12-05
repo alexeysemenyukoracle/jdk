@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <iterator>
 #include "app.h"
+#include "AppImage.h"
 #include "AppLauncher.h"
 #include "CfgFile.h"
 #include "ErrorHandling.h"
@@ -87,23 +88,19 @@ void adjustRuntimePath(CfgFile& cfgFile) {
 }
 
 void initJvmLauncher() {
-    const tstring launcherPath = SysInfo::getProcessModulePath();
+    const auto appImage = AppImage::fromAppLauncher();
 
-    // Launcher should be in "Contents/MacOS" subdirectory of app image.
-    const tstring appImageRoot = FileUtils::dirname(FileUtils::dirname(
-            FileUtils::dirname(launcherPath)));
-
-    const tstring appDirPath = FileUtils::mkpath() << appImageRoot
+    const tstring appDirPath = FileUtils::mkpath() << appImage.root()
             << _T("Contents/app");
 
     const PackageFile pkgFile = PackageFile::loadFromAppDir(appDirPath);
 
     // Create JVM launcher and save in global variable.
-    AppLauncher appLauncher = AppLauncher(launcherPath)
-        .setImageRoot(appImageRoot)
+    AppLauncher appLauncher = AppLauncher(appImage.launcher())
+        .setImageRoot(appImage.root())
         .setAppDir(appDirPath)
         .setLibEnvVariableName(_T("DYLD_LIBRARY_PATH"))
-        .setDefaultRuntimePath(FileUtils::mkpath() << appImageRoot
+        .setDefaultRuntimePath(FileUtils::mkpath() << appImage.root()
                 << _T("Contents/runtime/Contents/Home"));
 
     for (const auto& name : jvmLibNames) {

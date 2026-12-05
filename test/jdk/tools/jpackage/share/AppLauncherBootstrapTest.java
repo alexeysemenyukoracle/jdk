@@ -26,6 +26,7 @@ import static jdk.jpackage.test.PathOperation.APPEND_SEPARATOR;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -185,6 +186,44 @@ public final class AppLauncherBootstrapTest {
 
     private static Object[] testCase(AppRuntimePath runtime, AppRuntimePathType type, UnaryOperator<String> pathOperation) {
         return new Object[] {runtime, type, pathOperation};
+    }
+
+    /**
+     * Test that a dislocated Unix launcher refuses to start.
+     * <p>
+     * Exercises AppImage::fromAppLauncher().
+     */
+    @Test(ifNotOS = OperatingSystem.WINDOWS)
+    @Parameter(value = {"other"}, ifOS = OperatingSystem.LINUX)
+    @Parameter(value = {"Bin"}, ifOS = OperatingSystem.LINUX)
+    @Parameter(value = {"lib"}, ifOS = OperatingSystem.LINUX)
+    @Parameter(value = {"Contents"}, ifOS = OperatingSystem.MACOS)
+    @Parameter(value = {"Contents/Other"}, ifOS = OperatingSystem.MACOS)
+    @Parameter(value = {"Other/MacOS"}, ifOS = OperatingSystem.MACOS)
+    public static void testDislocated(String subdir) throws IOException {
+
+        final var cmd = printJavaHomeApp().setFakeRuntime();
+
+        cmd.executeAndAssertImageCreated();
+
+        var dislocatedLauncher = cmd.outputBundle().resolve(subdir).resolve(cmd.appLauncherPath().getFileName());
+
+        if (Files.exists(dislocatedLauncher) && Files.isSameFile(dislocatedLauncher, cmd.appLauncherPath())) {
+            TKit.throwSkippedException("Case-insensitive filesystem: [%s] path already exists".formatted(dislocatedLauncher));
+        }
+
+        Files.createDirectories(dislocatedLauncher.getParent());
+        Files.copy(cmd.appLauncherPath(), dislocatedLauncher);
+
+        dislocatedLauncher = dislocatedLauncher.toRealPath();
+
+        var result = HelloApp.configureAndExecute(1,
+                new Executor().saveOutput().dumpOutput().setExecutable(dislocatedLauncher));
+
+        TKit.assertTextStream(
+                "Dislocated app launcher: \"%s\"".formatted(dislocatedLauncher)
+        ).predicate(String::equals).apply(result.stderr());
+
     }
 
     /**

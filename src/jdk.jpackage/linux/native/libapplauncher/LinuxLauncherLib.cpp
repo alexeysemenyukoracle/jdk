@@ -25,6 +25,7 @@
 
 #include <memory>
 #include "JvmLauncher.h"
+#include "AppImage.h"
 #include "AppLauncher.h"
 #include "FileUtils.h"
 #include "UnixSysInfo.h"
@@ -62,9 +63,7 @@ void launchApp() {
     appLauncher.addJvmLibName(_T("lib/jli/libjli.so"));
 
     if (ownerPackage.name().empty()) {
-        // Launcher should be in "bin" subdirectory of app image.
-        const tstring appImageRoot = FileUtils::dirname(
-                FileUtils::dirname(launcherPath));
+        const tstring appImageRoot = AppImage::fromAppLauncher(launcherPath).root();
 
         appLauncher
             .setImageRoot(appImageRoot)
