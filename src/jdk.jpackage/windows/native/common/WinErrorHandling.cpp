@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, 2022, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2019, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -105,7 +105,8 @@ std::wstring getSystemMessageDescription(DWORD messageId, HMODULE moduleHandle) 
 
 SysError::SysError(const tstrings::any& msg, const void* caller, DWORD ec,
             const char* label):
-        std::runtime_error(makeMessage(msg.str(), label, caller, ec)) {
+        std::runtime_error(makeMessage(msg.str(), label, caller, ec)),
+        theErrorCode(ec) {
 }
 
 std::wstring SysError::getSysErrorMessage(DWORD errCode, HMODULE moduleHandle) {

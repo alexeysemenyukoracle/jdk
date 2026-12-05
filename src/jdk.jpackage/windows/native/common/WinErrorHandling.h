@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, 2022, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2019, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -44,6 +44,13 @@ public:
     // returns string "COM error 0x<hr> (error_description)"
     // in UNICODE is not defined, the string returned is utf8-encoded
     static std::wstring getComErrorMessage(HRESULT hr);
+
+    DWORD errorCode() const {
+        return theErrorCode;
+    }
+
+private:
+    DWORD theErrorCode;
 };
 
 
