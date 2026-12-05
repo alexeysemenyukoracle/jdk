@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -29,6 +29,7 @@
 #include <windows.h>
 
 #include "CfgFile.h"
+#include "AppImage.h"
 #include "AppLauncher.h"
 #include "JvmLauncher.h"
 #include "Log.h"
@@ -270,17 +271,16 @@ void launchApp() {
     // [RT-31061] otherwise UI can be left in back of other windows.
     ::AllowSetForegroundWindow(ASFW_ANY);
 
-    const tstring launcherPath = SysInfo::getProcessModulePath();
-    const tstring appImageRoot = FileUtils::dirname(launcherPath);
-    const tstring appDirPath = FileUtils::mkpath() << appImageRoot << _T("app");
+    const auto appImage = AppImage::fromAppLauncher();
+    const tstring appDirPath = FileUtils::mkpath() << appImage.root() << _T("app");
 
     const PackageFile pkgFile = PackageFile::loadFromAppDir(appDirPath);
 
-    AppLauncher appLauncher = AppLauncher().setImageRoot(appImageRoot)
+    AppLauncher appLauncher = AppLauncher().setImageRoot(appImage.root())
         .addJvmLibName(_T("bin\\jli.dll"))
         .setAppDir(appDirPath)
         .setLibEnvVariableName(_T("PATH"))
-        .setDefaultRuntimePath(FileUtils::mkpath() << appImageRoot
+        .setDefaultRuntimePath(FileUtils::mkpath() << appImage.root()
             << _T("runtime"));
 
     if (!pkgFile.getPackageName().empty()) {
@@ -313,7 +313,7 @@ void launchApp() {
                                                     SetInformationJobObject));
         }
 
-        Executor exec(launcherPath);
+        Executor exec(appImage.appLauncher());
         exec.visible(true).withJobObject(jobHandle.get()).suspended(true).inherit(true);
         const auto args = SysInfo::getCommandArgs();
         std::for_each(args.begin(), args.end(), [&exec] (const tstring& arg) {

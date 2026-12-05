@@ -24,6 +24,7 @@
  */
 
 #include "app.h"
+#include "AppImage.h"
 #include "AppLauncher.h"
 #include "ErrorHandling.h"
 #include "FileUtils.h"
@@ -46,26 +47,22 @@ void launchJvm() {
 }
 
 void initJvmLauncher() {
-    const tstring launcherPath = SysInfo::getProcessModulePath();
+    const auto appImage = AppImage::fromAppLauncher();
 
-    // Launcher should be in "Contents/MacOS" subdirectory of app image.
-    const tstring appImageRoot = FileUtils::dirname(FileUtils::dirname(
-            FileUtils::dirname(launcherPath)));
-
-    const tstring appDirPath = FileUtils::mkpath() << appImageRoot
+    const tstring appDirPath = FileUtils::mkpath() << appImage.root()
             << _T("Contents/app");
 
     const PackageFile pkgFile = PackageFile::loadFromAppDir(appDirPath);
 
     // Create JVM launcher and save in global variable.
     AppLauncher appLauncher = AppLauncher()
-        .setImageRoot(appImageRoot)
+        .setImageRoot(appImage.root())
         .addJvmLibName(_T("lib/libjli.dylib"))
         // add backup - older version such as JDK11 have it in jli sub-dir
         .addJvmLibName(_T("lib/jli/libjli.dylib"))
         .setAppDir(appDirPath)
         .setLibEnvVariableName(_T("DYLD_LIBRARY_PATH"))
-        .setDefaultRuntimePath(FileUtils::mkpath() << appImageRoot
+        .setDefaultRuntimePath(FileUtils::mkpath() << appImage.root()
                 << _T("Contents/runtime/Contents/Home"));
 
     if (!pkgFile.getPackageName().empty()) {
