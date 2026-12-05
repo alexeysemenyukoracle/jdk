@@ -105,6 +105,25 @@ void jvmLauncherLog(const char* file, int line, const char* format, ...);
 class CfgFile;
 
 
+class JvmPath {
+public:
+    JvmPath();
+    JvmPath(const tstring& runtimeRoot, const tstring& jvmLibPath);
+
+    const tstring& path() const {
+        return theJvmLibPath;
+    }
+
+    const tstring& runtimeRoot() const {
+        return theRuntimeRoot;
+    }
+
+private:
+    tstring theRuntimeRoot;
+    tstring theJvmLibPath;
+};
+
+
 class Jvm {
 public:
     Jvm();
@@ -123,13 +142,17 @@ public:
         return *this;
     }
 
-    Jvm& setPath(const tstring& v) {
+    Jvm& setPath(const JvmPath& v) {
         jvmPath = v;
         return *this;
     }
 
     tstring getPath() const {
-        return jvmPath;
+        return jvmPath.path();
+    }
+
+    const tstring& getRuntimeRoot() const {
+        return jvmPath.runtimeRoot();
     }
 
     bool isWithSplash() const;
@@ -141,7 +164,7 @@ public:
     JvmlLauncherHandle exportLauncher() const;
 
 private:
-    tstring jvmPath;
+    JvmPath jvmPath;
     tstring_array args;
     tstring_array envVarNames;
     tstring_array envVarValues;

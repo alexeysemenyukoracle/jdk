@@ -34,6 +34,17 @@
 #include "Toolbox.h"
 #include "ErrorHandling.h"
 
+
+JvmPath::JvmPath() {
+}
+
+
+JvmPath::JvmPath(const tstring& runtimeRoot, const tstring& jvmLibPath) {
+    theRuntimeRoot = runtimeRoot;
+    theJvmLibPath = FileUtils::mkpath() << runtimeRoot << jvmLibPath;
+}
+
+
 Jvm::Jvm() {
     LOG_TRACE(tstrings::any() << "Jvm(" << this << ")::Jvm()");
 }
@@ -198,9 +209,9 @@ void Jvm::launch() {
     AutoJvmlLauncherData jld(jvmLauncherCreateJvmlLauncherData(api,
                                                         jlh.release(), 0));
 
-    LOG_TRACE(tstrings::any() << "JVM library: \"" << jvmPath << "\"");
+    LOG_TRACE(tstrings::any() << "JVM library: \"" << getPath() << "\"");
 
-    DllFunction<void*> func(Dll(jvmPath), "JLI_Launch");
+    DllFunction<void*> func(Dll(getPath()), "JLI_Launch");
 
     int exitStatus = jvmLauncherStartJvm(jld.get(), func.operator void*());
 
@@ -336,7 +347,7 @@ void copyStringArray(const tstring_array& src, std::vector<std::string>& dst) {
 JvmlLauncherHandle Jvm::exportLauncher() const {
     std::unique_ptr<JliLaunchData> result(new JliLaunchData());
 
-    result->jliLibPath = tstrings::toUtf8(jvmPath);
+    result->jliLibPath = tstrings::toUtf8(getPath());
 
     copyStringArray(args, result->args);
     result->envVarNames = envVarNames;

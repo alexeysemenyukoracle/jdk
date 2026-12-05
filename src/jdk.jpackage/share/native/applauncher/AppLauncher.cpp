@@ -57,7 +57,7 @@ private:
     const tstring& runtimePath;
 };
 
-tstring findJvmLib(const CfgFile& cfgFile, const tstring& defaultRuntimePath,
+JvmPath findJvmLib(const CfgFile& cfgFile, const tstring& defaultRuntimePath,
         const tstring_array& jvmLibNames) {
     const CfgFile::Properties& appOptions = cfgFile.getProperties(
             SectionName::Application);
@@ -88,7 +88,7 @@ tstring findJvmLib(const CfgFile& cfgFile, const tstring& defaultRuntimePath,
             << "\" directory.");
     }
 
-    return FileUtils::mkpath() << runtimePath << *jvmLibNameEntry;
+    return JvmPath(runtimePath, *jvmLibNameEntry);
 }
 } // namespace
 
