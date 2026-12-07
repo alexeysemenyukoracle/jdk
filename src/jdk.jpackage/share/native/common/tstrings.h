@@ -90,6 +90,8 @@ namespace tstrings {
     tstring unsafe_format(tstring::const_pointer format, ...);
 
     enum CompareType {CASE_SENSITIVE, IGNORE_CASE};
+    int compare(const tstring& a, const tstring& b,
+            const CompareType ct=CASE_SENSITIVE);
     bool equals(const tstring& a, const tstring& b,
             const CompareType ct=CASE_SENSITIVE);
     bool startsWith(const tstring &str, const tstring &substr,

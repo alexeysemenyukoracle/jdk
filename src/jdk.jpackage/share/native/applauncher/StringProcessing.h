@@ -62,7 +62,7 @@ typedef std::vector<tstring> VariableNameList;
 #ifdef _WIN32
 struct less_ignore_case {
     bool operator() (const tstring& x, const tstring& y) const {
-        return std::less<tstring>()(tstrings::toLower(x), tstrings::toLower(y));
+        return tstrings::compare(x, y, tstrings::IGNORE_CASE) < 0;
     }
 };
 typedef std::map<tstring, tstring, less_ignore_case> VariableValues;

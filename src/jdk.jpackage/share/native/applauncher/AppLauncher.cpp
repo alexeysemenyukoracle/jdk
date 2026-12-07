@@ -95,19 +95,12 @@ tstring findJvmLib(const CfgFile& cfgFile, const tstring& defaultRuntimePath,
 bool AppLauncher::libEnvVariableContainsAppDir() const {
     tstring value = SysInfo::getEnvVariable(std::nothrow,
             libEnvVarName, tstring());
-#ifdef _WIN32
-    value = tstrings::toLower(value);
-#endif
 
     const tstring_array tokens = tstrings::split(value,
             tstring(1, FileUtils::pathSeparator));
-    return tokens.end() != std::find(tokens.begin(), tokens.end(),
-#ifdef _WIN32
-        tstrings::toLower(appDirPath)
-#else
-        appDirPath
-#endif
-    );
+    return std::any_of(tokens.begin(), tokens.end(), [this](const auto& v) {
+        return FileUtils::pathEquals(appDirPath, v);
+    });
 }
 
 Jvm* AppLauncher::createJvmLauncher() const {

@@ -23,6 +23,7 @@
  * questions.
  */
 
+#include <limits>
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdexcept>
@@ -74,6 +75,37 @@ tstring unsafe_format(tstring::const_pointer format, ...) {
     return fmtout;
 }
 
+int compare(const tstring& a, const tstring& b, const CompareType ct) {
+    if (IGNORE_CASE != ct) {
+        return a.compare(b);
+    }
+
+#ifdef TSTRINGS_WITH_WCHAR
+    if (a.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) {
+        JP_THROW(std::overflow_error("Overflow"));
+    }
+
+    if (b.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) {
+        JP_THROW(std::overflow_error("Overflow"));
+    }
+
+    const auto exitCode = CompareStringOrdinal(
+            a.c_str(),
+            static_cast<int>(a.size()),
+            b.c_str(),
+            static_cast<int>(b.size()),
+            TRUE);
+    if (exitCode == 0) {
+        JP_THROW(SysError(tstrings::any()
+                    << "CompareStringOrdinal() failed", CompareStringOrdinal));
+    }
+    // See https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-comparestringordinal
+    return exitCode - 2;
+#else
+    return toLower(a).compare(toLower(b));
+#endif
+}
+
 /*
  * Tests if two strings are equal according to CompareType.
  *
@@ -83,10 +115,7 @@ tstring unsafe_format(tstring::const_pointer format, ...) {
  *      IGNORE_CASE: case insensitive comparing type
  */
 bool equals(const tstring& a, const tstring& b, const CompareType ct) {
-    if (IGNORE_CASE==ct) {
-        return toLower(a) == toLower(b);
-    }
-    return a == b;
+    return compare(a, b, ct) == 0;
 }
 
 bool startsWith(const tstring &str, const tstring &substr, const CompareType ct)

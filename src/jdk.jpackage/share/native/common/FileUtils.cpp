@@ -142,16 +142,6 @@ tstring removeTrailingSlash(const tstring& path) {
 }
 
 
-tstring normalizePath(tstring v) {
-    std::replace(v.begin(), v.end(), alianDirSeparator, dirSeparator);
-#ifdef _WIN32
-    return tstrings::toLower(v);
-#else
-    return v;
-#endif
-}
-
-
 #if defined(WINDOWS)
 namespace {
 
@@ -230,6 +220,39 @@ tstring canonicalizePath(const tstring& v) {
 
     return result;
 }
+
+
+#if defined(WINDOWS)
+namespace {
+
+class FilteredPath {
+public:
+    FilteredPath(const tstring& v): orig(v) {
+        if (v.find(alianDirSeparator) != tstring::npos) {
+            filtered = orig;
+            std::replace(filtered.begin(), filtered.end(), alianDirSeparator, dirSeparator);
+        }
+    }
+
+    operator const tstring& () const {
+        return filtered.empty() ? orig : filtered;
+    }
+
+private:
+    tstring filtered;
+    const tstring& orig;
+};
+
+} // namespace
+
+int comparePaths(const tstring& a, const tstring& b) {
+    return tstrings::compare(FilteredPath(a), FilteredPath(b), tstrings::IGNORE_CASE);
+}
+#else
+int comparePaths(const tstring& a, const tstring& b) {
+    return tstrings::compare(a, b);
+}
+#endif
 
 
 tstring replaceSuffix(const tstring& path, const tstring& newSuffix) {

@@ -606,9 +606,9 @@ Deleter& Deleter::appendFile(const tstring& path) {
 }
 
 Deleter& Deleter::appendEmptyDirectory(const Directory& dir) {
-     tstring path =  normalizePath(removeTrailingSlash(dir));
-     const tstring parent = normalizePath(removeTrailingSlash(dir.parent));
-     while(parent != path) {
+     tstring path = removeTrailingSlash(dir);
+     const tstring parent = removeTrailingSlash(dir.parent);
+     while (!pathEquals(parent, path)) {
          appendEmptyDirectory(path);
          path = dirname(path);
      }

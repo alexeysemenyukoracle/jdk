@@ -47,16 +47,16 @@ namespace FileUtils {
     // if the path ends with slash/backslash, returns empty string.
     tstring basename(const tstring &path);
 
-    /**
-     * Translates forward slashes to back slashes and returns lower case version
-     * of the given string.
-     */
-    tstring normalizePath(tstring v);
-
     // Returns the canonical version of the given path.
     // Resolves symlinks, collapses './' and '../' path components.
     // On Windows removes leading extended path prefixes (\\?\ and \\?\UNC\).
     tstring canonicalizePath(const tstring& v);
+
+    int comparePaths(const tstring& a, const tstring& b);
+
+    inline bool pathEquals(const tstring& a, const tstring& b) {
+        return comparePaths(a, b) == 0;
+    }
 
     // Returns suffix of the path. If the given path has a suffix the first
     // character of the return value is '.'.

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2021, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -24,10 +24,13 @@
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
+import jdk.internal.util.OperatingSystem;
 import jdk.jpackage.test.JPackageCommand;
+import jdk.jpackage.test.Annotations.Parameter;
 import jdk.jpackage.test.Annotations.Test;
 import jdk.jpackage.test.Executor;
 import static jdk.jpackage.test.HelloApp.configureAndExecute;
@@ -49,7 +52,13 @@ import jdk.jpackage.test.TKit;
 public class AppLauncherEnvTest {
 
     @Test
-    public static void test() throws Exception {
+    @Parameter("INHERITED")
+    @Parameter("EXACT")
+    @Parameter("SIMILAR")
+    @Parameter(value = {"UPPER_CASE"}, ifOS = OperatingSystem.WINDOWS)
+    @Parameter(value = {"FORWARD_SLASHES"}, ifOS = OperatingSystem.WINDOWS)
+    @Parameter(value = {"UPPER_CASE_FORWARD_SLASHES"}, ifOS = OperatingSystem.WINDOWS)
+    public static void test(PathEntry pathEntry) throws Exception {
         final String testAddDirProp = "jpackage.test.AppDir";
 
         JPackageCommand cmd = JPackageCommand
@@ -62,12 +71,43 @@ public class AppLauncherEnvTest {
 
         final String envVarName = envVarName();
 
-        List<String> output = configureAndExecute(0, new Executor()
+        var executor = new Executor()
                 .saveOutput()
                 .setExecutable(cmd.appLauncherPath().toAbsolutePath())
                 .addArguments("--print-env-var=" + envVarName)
                 .addArguments("--print-sys-prop=" + testAddDirProp)
-                .addArguments("--print-sys-prop=" + "java.library.path")).getOutput();
+                .addArguments("--print-sys-prop=" + "java.library.path");
+
+        var envVarValue = Optional.ofNullable(System.getenv(envVarName)).orElse("");
+        if (pathEntry != PathEntry.INHERITED) {
+
+            var appDirPath = cmd.appLayout().appDirectory();
+            if (TKit.isWindows()) {
+                appDirPath = appDirPath.toAbsolutePath();
+            } else {
+                appDirPath = appDirPath.toRealPath();
+            }
+
+            var entry = switch (pathEntry) {
+                case UPPER_CASE, UPPER_CASE_FORWARD_SLASHES -> {
+                    yield appDirPath.resolveSibling(appDirPath.getFileName().toString().toUpperCase(Locale.ROOT)).toString();
+                }
+                case SIMILAR -> appDirPath + "-other";
+                default -> appDirPath.toString();
+            };
+
+            entry = switch (pathEntry) {
+                case FORWARD_SLASHES, UPPER_CASE_FORWARD_SLASHES -> entry.replace('\\', '/');
+                default -> entry;
+            };
+
+            envVarValue = String.join(
+                    File.pathSeparator, appDirPath + "-before", entry, appDirPath + "-after", envVarValue);
+
+            executor.setEnvVar(envVarName, envVarValue);
+        }
+
+        List<String> output = configureAndExecute(0, executor).getOutput();
 
         BiFunction<Integer, String, String> getValue = (idx, name) -> {
             return  output.get(idx).substring((name + "=").length());
@@ -76,8 +116,11 @@ public class AppLauncherEnvTest {
         final String actualEnvVarValue = getValue.apply(0, envVarName);
         final String appDir = getValue.apply(1, testAddDirProp);
 
-        final String expectedEnvVarValue = Optional.ofNullable(System.getenv(
-                envVarName)).orElse("") + File.pathSeparator + appDir;
+        final var containsAppDir = switch (pathEntry) {
+            case INHERITED, SIMILAR -> false;
+            default -> true;
+        };
+        final var expectedEnvVarValue = containsAppDir ? envVarValue : envVarValue + File.pathSeparator + appDir;
 
         TKit.assertTextStream(expectedEnvVarValue)
             .predicate(TKit.isLinux() ? String::endsWith : String::equals)
@@ -85,11 +128,18 @@ public class AppLauncherEnvTest {
             .apply(List.of(actualEnvVarValue));
 
         final String javaLibraryPath = getValue.apply(2, "java.library.path");
-        TKit.assertTrue(
-                List.of(javaLibraryPath.split(File.pathSeparator)).contains(
-                        appDir), String.format(
-                        "Check java.library.path system property [%s] contains app dir [%s]",
-                        javaLibraryPath, appDir));
+        TKit.assertTrue(Stream.of(javaLibraryPath.split(File.pathSeparator)).anyMatch(path -> {
+            return TKit.isWindows() ? path.replace('/', '\\').equalsIgnoreCase(appDir) : path.equals(appDir);
+        }), "Check java.library.path system property [%s] contains app dir [%s]".formatted(javaLibraryPath, appDir));
+    }
+
+    enum PathEntry {
+        INHERITED,
+        EXACT,
+        SIMILAR,
+        UPPER_CASE,
+        FORWARD_SLASHES,
+        UPPER_CASE_FORWARD_SLASHES,
     }
 
     private static String envVarName() {
