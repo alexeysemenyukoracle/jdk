@@ -23,12 +23,16 @@
  * questions.
  */
 
+#include <algorithm>
+#include <iterator>
 #include "app.h"
 #include "AppLauncher.h"
+#include "CfgFile.h"
 #include "ErrorHandling.h"
 #include "FileUtils.h"
 #include "jni.h"
 #include "JvmLauncher.h"
+#include "Log.h"
 #include "PackageFile.h"
 #include "UnixSysInfo.h"
 
@@ -43,6 +47,43 @@ void launchJvm() {
     // arguments passed into JLI_Launch() call.
     // Jvm::launch() calls JLI_Launch() triggering thread spawning.
     jvmLauncher->launch();
+}
+
+const tstring::const_pointer jvmLibNames[] = {
+    _T("lib/libjli.dylib"),
+    // Older versions such as JDK 11 have it in the jli subdirectory.
+    _T("lib/jli/libjli.dylib")
+};
+
+bool isRuntimeDir(const tstring& path) {
+    return std::any_of(std::begin(jvmLibNames), std::end(jvmLibNames), [&](const auto& name) {
+        return FileUtils::isFileExists(FileUtils::mkpath() << path << name);
+    });
+}
+
+void adjustRuntimePath(CfgFile& cfgFile) {
+
+    const auto& appOptions = cfgFile.getProperties(SectionName::Application);
+    const auto runtimePathProp = appOptions.find(PropertyName::runtime);
+
+    if (runtimePathProp == appOptions.end()) {
+        return;
+    }
+
+    const auto path = CfgFile::asString(*runtimePathProp);
+    if (isRuntimeDir(path)) {
+        return;
+    }
+
+    const tstring adjustedPath = FileUtils::mkpath() << path << _T("Contents/Home");
+    if (!isRuntimeDir(adjustedPath)) {
+        return;
+    }
+
+    LOG_TRACE(tstrings::any()
+            << "Resolve runtime bundle \"" << path << "\" to \"" << adjustedPath << "\"");
+
+    cfgFile.setPropertyValue(SectionName::Application, PropertyName::runtime, adjustedPath);
 }
 
 void initJvmLauncher() {
@@ -60,13 +101,14 @@ void initJvmLauncher() {
     // Create JVM launcher and save in global variable.
     AppLauncher appLauncher = AppLauncher(launcherPath)
         .setImageRoot(appImageRoot)
-        .addJvmLibName(_T("lib/libjli.dylib"))
-        // add backup - older version such as JDK11 have it in jli sub-dir
-        .addJvmLibName(_T("lib/jli/libjli.dylib"))
         .setAppDir(appDirPath)
         .setLibEnvVariableName(_T("DYLD_LIBRARY_PATH"))
         .setDefaultRuntimePath(FileUtils::mkpath() << appImageRoot
                 << _T("Contents/runtime/Contents/Home"));
+
+    for (const auto& name : jvmLibNames) {
+        appLauncher.addJvmLibName(name);
+    }
 
     if (!pkgFile.getPackageName().empty()) {
         tstring homeDir;
@@ -81,7 +123,10 @@ void initJvmLauncher() {
         }
     }
 
-    jvmLauncher = appLauncher.createJvmLauncher();
+    std::unique_ptr<CfgFile> cfgFile(appLauncher.createCfgFile());
+    adjustRuntimePath(*cfgFile);
+
+    jvmLauncher = appLauncher.setCfgFile(cfgFile.get()).createJvmLauncher();
 
     // Kick start JVM launching. The function wouldn't return!
     launchJvm();

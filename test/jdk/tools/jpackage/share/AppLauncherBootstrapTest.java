@@ -24,6 +24,7 @@
 import static jdk.jpackage.internal.util.function.ThrowingSupplier.toSupplier;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
@@ -34,6 +35,7 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import jdk.internal.util.OperatingSystem;
+import jdk.jpackage.internal.util.FileUtils;
 import jdk.jpackage.internal.util.Slot;
 import jdk.jpackage.test.Annotations.Parameter;
 import jdk.jpackage.test.Annotations.ParameterSupplier;
@@ -43,6 +45,7 @@ import jdk.jpackage.test.Executor;
 import jdk.jpackage.test.HelloApp;
 import jdk.jpackage.test.JPackageCommand;
 import jdk.jpackage.test.JavaAppDesc;
+import jdk.jpackage.test.JavaTool;
 import jdk.jpackage.test.PathOperation;
 import jdk.jpackage.test.TKit;
 import jdk.jpackage.test.WinPathFormat;
@@ -64,11 +67,15 @@ public final class AppLauncherBootstrapTest {
      * Test how it handles the value of the "app.runtime" property.
      */
     @Test
-    @Parameter(value = {"RUNTIME", "false"})
-    @Parameter(value = {"RUNTIME", "true", "ABSOLUTE"})
-    @Parameter(value = {"RUNTIME", "true", "ABSOLUTE", "FORWARD_SLASHES"}, ifOS = OperatingSystem.WINDOWS)
-    @Parameter(value = {"RUNTIME", "true", "ABSOLUTE", "APPEND_SEPARATOR", "APPEND_SEPARATOR"})
-    @Parameter(value = {"RUNTIME", "true", "ABSOLUTE", "APPEND_SEPARATOR"})
+    @Parameter(value = {"RUNTIME_HOME", "false"})
+    @Parameter(value = {"RUNTIME_HOME", "true", "ABSOLUTE"})
+    @Parameter(value = {"RUNTIME", "true", "ABSOLUTE"}, ifOS = OperatingSystem.MACOS)
+    @Parameter(value = {"RUNTIME", "false"}, ifOS = OperatingSystem.MACOS)
+    @Parameter(value = {"RUNTIME_HOME", "true", "ABSOLUTE", "FORWARD_SLASHES"}, ifOS = OperatingSystem.WINDOWS)
+    @Parameter(value = {"RUNTIME_HOME", "true", "ABSOLUTE", "APPEND_SEPARATOR", "APPEND_SEPARATOR"})
+    @Parameter(value = {"RUNTIME_HOME", "true", "ABSOLUTE", "APPEND_SEPARATOR"})
+    @Parameter(value = {"RUNTIME", "true", "ABSOLUTE", "APPEND_SEPARATOR", "APPEND_SEPARATOR"}, ifOS = OperatingSystem.MACOS)
+    @Parameter(value = {"RUNTIME", "true", "ABSOLUTE", "APPEND_SEPARATOR"}, ifOS = OperatingSystem.MACOS)
     public static void testAppRuntime(
             AppRuntimePath spec, boolean isAbsolute, PathOperation... pathOperations) {
         testAppRuntime(AppRuntimePath.combine(spec, List.of(pathOperations)), isAbsolute);
@@ -93,6 +100,54 @@ public final class AppLauncherBootstrapTest {
             }, List.of(pathOperations)), isAbsolute);
         } finally {
             virtualDrive.find().ifPresent(WinVirtualDrive::close);
+        }
+    }
+
+    /**
+     * Test how it handles "app.runtime" property set to runtime directory/bundle.
+     * macOS-specific.
+     */
+    @Test(ifOS = OperatingSystem.MACOS)
+    @Parameter(value = {"true", "true"})
+    @Parameter(value = {"false", "true"})
+    @Parameter(value = {"false", "false"})
+    public static void testMacAppRuntime(boolean withDirect, boolean withHome) throws IOException {
+
+        var appRuntime = TKit.createTempDirectory("runtime").toRealPath().resolve("data");
+        var appRuntimeHome = appRuntime.resolve("Contents/Home");
+        if (withDirect || withHome) {
+            new Executor().setToolProvider(JavaTool.JLINK).addArguments(
+                    "--output", (withDirect ? appRuntime : appRuntimeHome).toString(),
+                    "--add-modules", "java.desktop",
+                    "--strip-debug",
+                    "--no-header-files",
+                    "--no-man-pages").execute();
+
+            if (withHome && withDirect) {
+                FileUtils.copyRecursive(appRuntime, appRuntimeHome);
+            }
+        }
+
+        var cmd = printJavaHomeApp().setFakeRuntime();
+        cmd.executeAndAssertImageCreated();
+
+        final var cfgFilePath = cmd.appLauncherCfgPath(null);
+        CfgFile.load(cfgFilePath)
+                .add(new CfgFile().addEscapedValue("Application", "app.runtime", appRuntime.toString()))
+                .save(cfgFilePath);
+
+        var result = HelloApp.configureEnvironment(new Executor().setExecutable(cmd.appLauncherPath())
+                .saveOutput().dumpOutput()).executeWithoutExitCodeCheck();
+
+        result.assertExitCodeIs(withDirect || withHome ? 0 : 1);
+
+        if (withDirect) {
+            assertJavaHome(appRuntime, result);
+        } else if (withHome) {
+            assertJavaHome(appRuntimeHome, result);
+        } else {
+            assertNoJavaHome(result);
+            TKit.assertTextStream("Failed to find JVM in \"%s\" directory.".formatted(appRuntime)).apply(result.stderr());
         }
     }
 
@@ -306,6 +361,12 @@ public final class AppLauncherBootstrapTest {
             @Override
             public String apply(JPackageCommand cmd) {
                 return cmd.appRuntimeDirectory().toString();
+            }
+        },
+        RUNTIME_HOME {
+            @Override
+            public String apply(JPackageCommand cmd) {
+                return cmd.appLayout().runtimeHomeDirectory().toString();
             }
         },
 
