@@ -71,7 +71,7 @@ void adjustRuntimePath(CfgFile& cfgFile) {
     }
 
     const auto path = CfgFile::asString(*runtimePathProp);
-    if (isRuntimeDir(path)) {
+    if (!FileUtils::isAbsolutePath(path) || isRuntimeDir(path)) {
         return;
     }
 

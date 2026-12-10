@@ -22,10 +22,12 @@
  */
 
 import static jdk.jpackage.internal.util.function.ThrowingSupplier.toSupplier;
+import static jdk.jpackage.test.PathOperation.APPEND_SEPARATOR;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -34,6 +36,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import jdk.internal.util.OperatingSystem;
 import jdk.jpackage.internal.util.FileUtils;
 import jdk.jpackage.internal.util.Slot;
@@ -67,18 +70,61 @@ public final class AppLauncherBootstrapTest {
      * Test how it handles the value of the "app.runtime" property.
      */
     @Test
-    @Parameter(value = {"RUNTIME_HOME", "false"})
-    @Parameter(value = {"RUNTIME_HOME", "true", "ABSOLUTE"})
-    @Parameter(value = {"RUNTIME", "true", "ABSOLUTE"}, ifOS = OperatingSystem.MACOS)
-    @Parameter(value = {"RUNTIME", "false"}, ifOS = OperatingSystem.MACOS)
-    @Parameter(value = {"RUNTIME_HOME", "true", "ABSOLUTE", "FORWARD_SLASHES"}, ifOS = OperatingSystem.WINDOWS)
-    @Parameter(value = {"RUNTIME_HOME", "true", "ABSOLUTE", "APPEND_SEPARATOR", "APPEND_SEPARATOR"})
-    @Parameter(value = {"RUNTIME_HOME", "true", "ABSOLUTE", "APPEND_SEPARATOR"})
-    @Parameter(value = {"RUNTIME", "true", "ABSOLUTE", "APPEND_SEPARATOR", "APPEND_SEPARATOR"}, ifOS = OperatingSystem.MACOS)
-    @Parameter(value = {"RUNTIME", "true", "ABSOLUTE", "APPEND_SEPARATOR"}, ifOS = OperatingSystem.MACOS)
-    public static void testAppRuntime(
-            AppRuntimePath spec, boolean isAbsolute, PathOperation... pathOperations) {
-        testAppRuntime(AppRuntimePath.combine(spec, List.of(pathOperations)), isAbsolute);
+    @ParameterSupplier
+    public static void testAppRuntime(AppRuntimePath spec, AppRuntimePathType type, UnaryOperator<String> pathOperation) {
+        testAppRuntime(spec.andThen(pathOperation), type);
+    }
+
+    public static Collection<Object[]> testAppRuntime() {
+
+        var runtimeHome = AppRuntimePath.RUNTIME_HOME;
+
+        Collection<Object[]> testCases = new ArrayList<>();
+
+        testCases.add(testCase(AppRuntimePath.EMPTY, List.of()));
+
+        for (var runtime : TKit.isOSX() ? List.of(runtimeHome, AppRuntimePath.RUNTIME) : List.of(runtimeHome)) {
+            testCases.add(testCase(runtime, List.of()));
+            testCases.add(testCase(runtime, List.of(PathOperation.ABSOLUTE)));
+            testCases.add(testCase(runtime, List.of(PathOperation.ABSOLUTE, APPEND_SEPARATOR)));
+            testCases.add(testCase(runtime, List.of(PathOperation.ABSOLUTE, APPEND_SEPARATOR, APPEND_SEPARATOR)));
+        }
+
+        if (TKit.isWindows()) {
+            testCases.add(testCase(runtimeHome, false, TKit.reduce(List.of(PathOperation.ABSOLUTE, PathOperation.WIN_DRIVE_RELATIVE))));
+            testCases.add(testCase(runtimeHome, List.of(PathOperation.ABSOLUTE, PathOperation.FORWARD_SLASHES)));
+            testCases.add(testCase(runtimeHome, false, TKit.reduce(
+                    List.of(PathOperation.ABSOLUTE, PathOperation.FORWARD_SLASHES, PathOperation.WIN_DRIVE_RELATIVE))));
+
+            testCases.add(testCase(AppRuntimePath.ROOT_FOO, List.of()));
+            testCases.add(testCase(AppRuntimePath.ROOT_FOO, List.of(PathOperation.FORWARD_SLASHES)));
+
+            Stream.of(
+                    List.of(APPEND_SEPARATOR, APPEND_SEPARATOR),
+                    List.of(APPEND_SEPARATOR, APPEND_SEPARATOR, PathOperation.FORWARD_SLASHES),
+                    List.of(APPEND_SEPARATOR, APPEND_SEPARATOR, PathOperation.FORWARD_SLASHES, AdhocPathOperation.APPEND_DOT),
+                    List.of(APPEND_SEPARATOR, APPEND_SEPARATOR, PathOperation.FORWARD_SLASHES, AdhocPathOperation.APPEND_QUESTION_MARK),
+                    List.of(APPEND_SEPARATOR, AdhocPathOperation.APPEND_SLASH),
+                    List.of(APPEND_SEPARATOR, APPEND_SEPARATOR, AdhocPathOperation.APPEND_DOT),
+                    List.of(APPEND_SEPARATOR, APPEND_SEPARATOR, AdhocPathOperation.APPEND_QUESTION_MARK)
+            ).map(pathOperations -> {
+                return testCase(AppRuntimePath.EMPTY, AppRuntimePathType.LIB_JLI_RELATIVE, TKit.reduce(pathOperations));
+            }).forEach(testCases::add);
+        }
+
+        return testCases;
+    }
+
+    private static Object[] testCase(AppRuntimePath runtime, List<? extends UnaryOperator<String>> pathOperations) {
+        return testCase(runtime, pathOperations.contains(PathOperation.ABSOLUTE), TKit.reduce(pathOperations));
+    }
+
+    private static Object[] testCase(AppRuntimePath runtime, boolean isAbsolute, UnaryOperator<String> pathOperation) {
+        return testCase(runtime, isAbsolute ? AppRuntimePathType.ABSOLUTE : AppRuntimePathType.RELATIVE, pathOperation);
+    }
+
+    private static Object[] testCase(AppRuntimePath runtime, AppRuntimePathType type, UnaryOperator<String> pathOperation) {
+        return new Object[] {runtime, type, pathOperation};
     }
 
     /**
@@ -315,6 +361,10 @@ public final class AppLauncherBootstrapTest {
     }
 
     private static void testAppRuntime(Function<JPackageCommand, String> factory, boolean isAbsolute) {
+        testAppRuntime(factory, isAbsolute ? AppRuntimePathType.ABSOLUTE : AppRuntimePathType.RELATIVE);
+    }
+
+    private static void testAppRuntime(Function<JPackageCommand, String> factory, AppRuntimePathType type) {
 
         final var runtimeCmd = printJavaHomeApp()
                 .setArgumentValue("--name", "rt")
@@ -335,7 +385,7 @@ public final class AppLauncherBootstrapTest {
                 .setEnvVar("JPACKAGE_DEBUG", "true")
                 .saveOutput().dumpOutput()
                 .setExecutable(cmd.appLauncherPath());
-        if (!isAbsolute) {
+        if (type == AppRuntimePathType.RELATIVE) {
             var varName = switch (OperatingSystem.current()) {
                 case WINDOWS -> "PATH";
                 case LINUX -> "LD_LIBRARY_PATH";
@@ -348,12 +398,35 @@ public final class AppLauncherBootstrapTest {
                     Path.of("").toAbsolutePath() + File.pathSeparator + Optional.ofNullable(System.getenv(varName)).orElse(""));
         }
 
-        var expectedJavaHome = appRuntime;
-        if (TKit.isOSX()) {
-            expectedJavaHome = runtimeCmd.appLayout().runtimeHomeDirectory().toString();
+        var result = HelloApp.configureAndExecute(type == AppRuntimePathType.ABSOLUTE ? 0 : 1, executor);
+        switch (type) {
+            case ABSOLUTE -> {
+                var expectedJavaHome = appRuntime;
+                if (TKit.isOSX()) {
+                    expectedJavaHome = runtimeCmd.appLayout().runtimeHomeDirectory().toString();
+                }
+                assertJavaHome(expectedJavaHome, result);
+            }
+            case RELATIVE -> {
+                TKit.assertTextStream(
+                        "Runtime directory path \"%s\" is not absolute.".formatted(appRuntime)
+                ).predicate(String::equals).apply(result.stderr());
+                assertNoJavaHome(result);
+            }
+            case LIB_JLI_RELATIVE -> {
+                TKit.assertTextStream(
+                        Pattern.compile("^JLI library path \".*%s\" is not absolute[.]$".formatted(Pattern.quote(File.separator + JLI_DLL)))
+                ).apply(result.stderr());
+                assertNoJavaHome(result);
+            }
         }
+    }
 
-        assertJavaHome(expectedJavaHome, HelloApp.configureAndExecute(0, executor));
+    enum AppRuntimePathType {
+        ABSOLUTE,
+        RELATIVE,
+        LIB_JLI_RELATIVE,
+        ;
     }
 
     enum AppRuntimePath implements Function<JPackageCommand, String> {
@@ -369,12 +442,48 @@ public final class AppLauncherBootstrapTest {
                 return cmd.appLayout().runtimeHomeDirectory().toString();
             }
         },
+        EMPTY {
+            @Override
+            public String apply(JPackageCommand cmd) {
+                return "";
+            }
+        },
+        ROOT_FOO {
+            @Override
+            public String apply(JPackageCommand cmd) {
+                return File.separator + "foo";
+            }
+        },
 
         ;
 
         static Function<JPackageCommand, String> combine(Function<JPackageCommand, String> origin, List<UnaryOperator<String>> mods) {
             return origin.andThen(TKit.reduce(mods));
         }
+    }
+
+    enum AdhocPathOperation implements UnaryOperator<String> {
+
+        APPEND_SLASH {
+            @Override
+            public String apply(String v) {
+                return v + '/';
+            }
+        },
+
+        APPEND_QUESTION_MARK {
+            @Override
+            public String apply(String v) {
+                return v + '?';
+            }
+        },
+
+        APPEND_DOT {
+            @Override
+            public String apply(String v) {
+                return v + '.';
+            }
+        },
     }
 
     private static JPackageCommand printJavaHomeApp() {
@@ -430,6 +539,16 @@ public final class AppLauncherBootstrapTest {
                 Pattern.quote(expectedJavaHomeStr)), PATH_PATTERN_FLAGS)).apply(result.stdout());
 
     }
+
+    private static Path lib(String name) {
+        return Path.of((OperatingSystem.isWindows() ? "%s.dll" : "lib%s.dylib").formatted(name));
+    }
+
+    private static Path jdkLib(String name) {
+        return Path.of((OperatingSystem.isWindows() ? "bin/%s" : "lib/%s").formatted(lib(name)));
+    }
+
+    private static final Path JLI_DLL = jdkLib("jli");
 
     private static final JavaAppDesc APP_DESC = JavaAppDesc.parse(TKit.TEST_SRC_ROOT.resolve("apps/PrintEnv.java") + "*Hello");
 

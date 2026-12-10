@@ -50,6 +50,11 @@ struct find_jvmlib {
 
     bool operator () (const tstring& jvmLibName) const {
         const tstring path = FileUtils::mkpath() << runtimePath << jvmLibName;
+        if (!FileUtils::isAbsolutePath(path)) {
+            JP_THROW(tstrings::any() << "JLI library path \""
+                    << path
+                    << "\" is not absolute.");
+        }
         return FileUtils::isFileExists(path);
     }
 
@@ -75,6 +80,12 @@ tstring findJvmLib(const CfgFile& cfgFile, const tstring& defaultRuntimePath,
                 << "\" section of launcher config file."
                 << " Using Java runtime from \""
                 << runtimePath << "\" directory");
+    }
+
+    if (!FileUtils::isAbsolutePath(runtimePath)) {
+        JP_THROW(tstrings::any() << "Runtime directory path \""
+            << runtimePath
+            << "\" is not absolute.");
     }
 
     const tstring_array::const_iterator jvmLibNameEntry = std::find_if(
