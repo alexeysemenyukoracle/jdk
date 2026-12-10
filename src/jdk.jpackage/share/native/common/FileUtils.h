@@ -37,6 +37,8 @@ namespace FileUtils {
     // Returns 'true' if the given character is a path separator.
     bool isDirSeparator(const tstring::value_type c);
 
+    bool isAbsolutePath(const tstring& path);
+
     // returns directory part of the path.
     // returns empty string if the path contains only filename.
     // if the path ends with slash/backslash,

@@ -75,6 +75,17 @@ bool isDirectoryNotEmpty(const tstring &dirPath) {
     return FALSE == PathIsDirectoryEmpty(dirPath.c_str());
 }
 
+bool isAbsolutePath(const tstring& path) {
+    if (path.size() >= 2 && isDirSeparator(path[0]) && isDirSeparator(path[1])) {
+        // UNC or extended namespace path.
+        return true;
+    }
+
+    return path.size() >= 3
+            && ((path[0] >= _T('A') && path[0] <= _T('Z')) || (path[0] >= _T('a') && path[0] <= _T('z')))
+            && path[1] == _T(':')
+            && isDirSeparator(path[2]);
+}
 
 tstring toAbsolutePath(const tstring& path) {
     if (path.empty()) {

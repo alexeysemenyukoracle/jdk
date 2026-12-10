@@ -38,6 +38,9 @@ bool isFileExists(const tstring &filePath) {
     return (stat(filePath.c_str(), &statBuffer) != -1);
 }
 
+bool isAbsolutePath(const tstring& path) {
+    return !path.empty() && path.front() == '/';
+}
 
 tstring toAbsolutePath(const tstring& path) {
     if (path.empty()) {
