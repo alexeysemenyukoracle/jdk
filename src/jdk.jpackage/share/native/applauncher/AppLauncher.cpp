@@ -77,6 +77,12 @@ JvmPath findJvmLib(const CfgFile& cfgFile, const tstring& defaultRuntimePath,
                 << runtimePath << "\" directory");
     }
 
+    if (!FileUtils::isAbsolutePath(runtimePath)) {
+        JP_THROW(tstrings::any() << "Runtime directory path \""
+            << runtimePath
+            << "\" is not absolute.");
+    }
+
     const tstring_array::const_iterator jvmLibNameEntry = std::find_if(
             jvmLibNames.begin(),
             jvmLibNames.end(),

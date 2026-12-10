@@ -521,7 +521,7 @@ public final class HelloApp {
         }
     }
 
-    static Executor configureEnvironment(Executor executor) {
+    public static Executor configureEnvironment(Executor executor) {
         if (CLEAR_JAVA_ENV_VARS) {
             JAVA_ENV_VARS.forEach(executor::removeEnvVar);
         }
