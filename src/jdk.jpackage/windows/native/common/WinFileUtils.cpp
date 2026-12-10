@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -32,6 +32,7 @@
 #include "FileUtils.h"
 #include "WinFileUtils.h"
 #include "WinErrorHandling.h"
+#include "WinNamespacePrefix.h"
 #include "Log.h"
 
 
@@ -75,6 +76,41 @@ bool isDirectoryNotEmpty(const tstring &dirPath) {
     return FALSE == PathIsDirectoryEmpty(dirPath.c_str());
 }
 
+bool isAbsolutePath(const tstring& path) {
+
+    tstring copy;
+    if (path.find(_T('/')) != tstring::npos) {
+        copy = path;
+        std::replace(copy.begin(), copy.end(), _T('/'), _T('\\'));
+    }
+
+    const tstring* ptr = copy.empty() ? &path : &copy;
+
+    NamespacePrefix prefix(*ptr);
+    switch (prefix.type()) {
+    case NamespacePrefix::EXTENDED_UNC:
+    case NamespacePrefix::EXTENDED_DOS_UNC:
+    case NamespacePrefix::VOLUME_GUID:
+    case NamespacePrefix::VOLUME_DOS_GUID:
+        return true;
+    case NamespacePrefix::EXTENDED_PATH:
+    case NamespacePrefix::WIN32_DEVICE:
+        copy = ptr->substr(prefix.value().size());
+        ptr = &copy;
+        break;
+    default:
+        if (ptr->size() >= 2 && isDirSeparator((*ptr)[0]) && isDirSeparator((*ptr)[1])) {
+            // UNC or extended namespace path.
+            return true;
+        }
+        break;
+    }
+
+    return ptr->size() >= 3
+            && (((*ptr)[0] >= _T('A') && (*ptr)[0] <= _T('Z')) || ((*ptr)[0] >= _T('a') && (*ptr)[0] <= _T('z')))
+            && (*ptr)[1] == _T(':')
+            && isDirSeparator((*ptr)[2]);
+}
 
 tstring toAbsolutePath(const tstring& path) {
     if (path.empty()) {

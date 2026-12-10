@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -36,6 +36,8 @@ namespace FileUtils {
 
     // Returns 'true' if the given character is a path separator.
     bool isDirSeparator(const tstring::value_type c);
+
+    bool isAbsolutePath(const tstring& path);
 
     // returns directory part of the path.
     // returns empty string if the path contains only filename.
