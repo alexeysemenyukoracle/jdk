@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2019, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -59,6 +59,10 @@ public final class CfgFile {
         }
     }
 
+    public CfgFile addEscapedValue(String sectionName, String key, String value) {
+        return addValue(sectionName, key, escape(value));
+    }
+
     public CfgFile addValue(String sectionName, String key, String value) {
         var section = getSection(sectionName);
         if (section == null) {
@@ -75,6 +79,12 @@ public final class CfgFile {
 
     public CfgFile() {
         this(new ArrayList<>(), "*");
+    }
+
+    public static String escape(String v) {
+        // Escape double backslash (\\) sequences.
+        // Otherwise they will be collapsed into single backslash characters as specified in JDK-8351447.
+        return v.replace("\\\\", "\\\\\\\\");
     }
 
     public static CfgFile combine(CfgFile base, CfgFile mods) {
