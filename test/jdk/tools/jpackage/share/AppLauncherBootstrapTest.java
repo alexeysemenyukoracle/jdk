@@ -119,6 +119,39 @@ public final class AppLauncherBootstrapTest {
     }
 
     /**
+     * Test that dislocated Unix launcher rejects to start.
+     * <p>
+     * Exercises AppImage::fromAppLauncher().
+     */
+    @Test(ifNotOS = OperatingSystem.WINDOWS)
+    @Parameter(value = {"other"}, ifOS = OperatingSystem.LINUX)
+    @Parameter(value = {"Bin"}, ifOS = OperatingSystem.LINUX)
+    @Parameter(value = {"lib"}, ifOS = OperatingSystem.LINUX)
+    @Parameter(value = {"Contents"}, ifOS = OperatingSystem.MACOS)
+    @Parameter(value = {"Contents/Other"}, ifOS = OperatingSystem.MACOS)
+    @Parameter(value = {"Other/MacOS"}, ifOS = OperatingSystem.MACOS)
+    public static void testDislocated(String subdir) throws IOException {
+
+        final var cmd = printJavaHomeApp().setFakeRuntime();
+
+        cmd.executeAndAssertImageCreated();
+
+        var dislocatedLauncher = cmd.outputBundle().resolve(subdir).resolve(cmd.appLauncherPath().getFileName());
+        Files.createDirectories(dislocatedLauncher.getParent());
+        Files.copy(cmd.appLauncherPath(), dislocatedLauncher);
+
+        dislocatedLauncher = dislocatedLauncher.toRealPath();
+
+        var result = HelloApp.configureAndExecute(1,
+                new Executor().saveOutput().dumpOutput().setExecutable(dislocatedLauncher));
+
+        TKit.assertTextStream(
+                "Dislocated app launcher: \"%s\"".formatted(dislocatedLauncher)
+        ).predicate(String::equals).apply(result.stderr());
+
+    }
+
+    /**
      * Test that the relative path set as the value of the "app.runtime" property
      * causes the app launcher to fail to start.
      */
