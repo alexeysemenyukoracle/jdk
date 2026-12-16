@@ -62,6 +62,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -284,6 +285,37 @@ public final class TKit {
             return Path.of("");
         }
         return v.subpath(0, v.getNameCount());
+    }
+
+    public static Path createSymlink(Path target, Path alias, Function<String, RuntimeException> exceptionCtor) {
+        Objects.requireNonNull(target);
+        Objects.requireNonNull(alias);
+        Objects.requireNonNull(exceptionCtor);
+
+        if (isWindows()) {
+            var result = Executor.of(
+                    "cmd.exe", "/d", "/c", "mklink",
+                    "/j", alias.toString(),
+                    "\\\\?\\" + target.toAbsolutePath().toString()).dumpOutput().executeWithoutExitCodeCheck();
+            if (result.getExitCode() != 0) {
+                throw exceptionCtor.apply("mklink failed");
+            }
+            try {
+                TKit.assertTrue(Files.isSameFile(target, alias), "Check junction points to the target directory");
+            } catch (IOException ex) {
+                throw exceptionCtor.apply(
+                        "mklink mishap: subsequent Files.isSameFile(target=[%s], alias=[%s]) failed: %s".formatted(target, alias, ex));
+            }
+        } else {
+            try {
+                Files.createSymbolicLink(alias, target.toAbsolutePath());
+            } catch (IOException ex) {
+                throw exceptionCtor.apply(ex.getMessage());
+            }
+        }
+
+        trace("Symlink [%s] ==> [%s]".formatted(alias, target));
+        return alias;
     }
 
     public static void createTextFile(Path filename, Collection<String> lines) {
