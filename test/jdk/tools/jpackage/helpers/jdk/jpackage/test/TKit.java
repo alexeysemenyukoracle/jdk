@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, 2026, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2019, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -36,6 +36,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
@@ -62,6 +64,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -284,6 +287,53 @@ public final class TKit {
             return Path.of("");
         }
         return v.subpath(0, v.getNameCount());
+    }
+
+    public static Path createSymlink(Path target, Path alias, Function<String, RuntimeException> exceptionCtor) {
+        Objects.requireNonNull(target);
+        Objects.requireNonNull(alias);
+        Objects.requireNonNull(exceptionCtor);
+
+        var parent = alias.toAbsolutePath().getParent();
+        if (parent == null) {
+            throw new IllegalArgumentException();
+        }
+
+        if (!Files.exists(parent)) {
+            throw new UncheckedIOException(new NoSuchFileException(parent.toString()));
+        }
+
+        if (!Files.isDirectory(parent)) {
+            throw new UncheckedIOException(new NotDirectoryException(parent.toString()));
+        }
+
+        if (isWindows()) {
+            var result = Executor.of(
+                    "cmd.exe", "/d", "/c", "mklink",
+                    "/j", alias.toString(),
+                    "\\\\?\\" + target.toAbsolutePath().toString()).dumpOutput().executeWithoutExitCodeCheck();
+            if (result.getExitCode() != 0) {
+                throw exceptionCtor.apply("mklink failed");
+            }
+            try {
+                TKit.assertTrue(Files.isSameFile(target, alias), "Check junction points to the target directory");
+            } catch (IOException ex) {
+                throw exceptionCtor.apply(
+                        "mklink mishap: subsequent Files.isSameFile(target=[%s], alias=[%s]) failed: %s".formatted(target, alias, ex));
+            }
+        } else {
+            try {
+                Files.createSymbolicLink(alias, target.toAbsolutePath());
+            } catch (UnsupportedOperationException ex) {
+                throw exceptionCtor.apply(ex.getMessage());
+            } catch (IOException ex) {
+                // Let I/O exception out.
+                throw new UncheckedIOException(ex);
+            }
+        }
+
+        trace("Symlink [%s] ==> [%s]".formatted(alias, target));
+        return alias;
     }
 
     public static void createTextFile(Path filename, Collection<String> lines) {

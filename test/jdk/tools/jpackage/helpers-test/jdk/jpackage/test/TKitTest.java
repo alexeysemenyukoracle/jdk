@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2024, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -24,10 +24,17 @@ package jdk.jpackage.test;
 
 import static jdk.jpackage.internal.util.function.ThrowingRunnable.toRunnable;
 import static jdk.jpackage.internal.util.function.ThrowingSupplier.toSupplier;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,10 +44,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import jdk.jpackage.internal.util.Slot;
 import jdk.jpackage.internal.util.function.ThrowingFunction;
 import jdk.jpackage.internal.util.function.ThrowingRunnable;
 import jdk.jpackage.test.Annotations.ParameterSupplier;
 import jdk.jpackage.test.Annotations.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class TKitTest extends JUnitAdapter {
 
@@ -332,6 +342,76 @@ public class TKitTest extends JUnitAdapter {
         ).map(CreateTempTestSpec.Builder::create).map(testSpec -> {
             return new Object[] { testSpec };
         }).toList();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file", "missing", "root"})
+    public void test_createSymlink_Invalid_Parent_Directory(String parentType) {
+        TKit.runAdhocTest(() -> {
+            var workdir = TKit.workDir();
+            var link = switch (parentType) {
+                case "file" -> {
+                    var parent = workdir.resolve(parentType);
+                    Files.createFile(parent);
+                    yield parent.resolve("link");
+                }
+                case "missing" -> {
+                    yield workdir.resolve(parentType).resolve("link");
+                }
+                case "root" -> {
+                    yield workdir.getRoot();
+                }
+                default -> {
+                    throw new AssertionError();
+                }
+            };
+
+            switch (parentType) {
+                case "missing", "file" -> {
+                    var ex = assertThrows(UncheckedIOException.class, () -> TKit.createSymlink(workdir, link, _ -> {
+                        throw new AssertionError("Unreachable");
+                    }));
+
+                    assertEquals(switch (parentType) {
+                        case "missing" -> NoSuchFileException.class;
+                        default -> NotDirectoryException.class;
+                    }, ex.getCause().getClass());
+
+                    assertFalse(Files.exists(link));
+                }
+                default -> {
+                    assertThrows(IllegalArgumentException.class, () -> TKit.createSymlink(workdir, link, _ -> {
+                        throw new AssertionError("Unreachable");
+                    }));
+                }
+            }
+        });
+    }
+
+    @Test
+    public void test_createSymlink() throws IOException {
+
+        Slot<Boolean> symlinkUnsupported = Slot.createEmpty();
+
+        var workdir = TKit.workDir();
+        var target = Files.createDirectory(workdir.resolve("target"));
+        var link = workdir.resolve("link");
+
+        try {
+            TKit.createSymlink(target, link, msg -> {
+                symlinkUnsupported.set(true);
+                return new RuntimeException(msg);
+            });
+        } catch (RuntimeException ex) {
+            if (!symlinkUnsupported.find().orElse(false)) {
+                throw ex;
+            }
+
+            assertFalse(Files.exists(link));
+            return;
+        }
+
+        assertTrue(Files.isSameFile(target, link));
     }
 
     private static void runAssertWithExpectedLogOutput(ThrowingRunnable<? extends Exception> action,
