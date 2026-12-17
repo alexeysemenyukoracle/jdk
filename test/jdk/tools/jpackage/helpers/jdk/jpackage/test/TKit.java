@@ -65,6 +65,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -610,6 +611,35 @@ public final class TKit {
         if (path.toFile().isDirectory()) {
             new DirectoryCleaner().traceMessage(msg).accept(path);
         }
+    }
+
+    public static <T> UnaryOperator<T> reduce(List<? extends UnaryOperator<T>> operators) {
+
+        var sb = new StringBuilder();
+        operators.forEach(op -> {
+            if (!sb.isEmpty()) {
+                sb.append("+");
+            }
+            sb.append(op.toString());
+        });
+
+        var label = sb.isEmpty() ? "<empty>" : sb.toString();
+
+        var op = operators.stream().<UnaryOperator<T>>map(x -> x).reduce(UnaryOperator.identity(), (a, b) -> {
+            return a.andThen(b)::apply;
+        });
+
+        return new UnaryOperator<T>() {
+            @Override
+            public T apply(T v) {
+                return op.apply(v);
+            }
+
+            @Override
+            public String toString() {
+                return label;
+            }
+        };
     }
 
     public static RuntimeException throwUnknownPlatformError() {
