@@ -43,13 +43,18 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import jdk.jpackage.internal.util.Slot;
 import jdk.jpackage.internal.util.function.ThrowingFunction;
 import jdk.jpackage.internal.util.function.ThrowingRunnable;
 import jdk.jpackage.test.Annotations.ParameterSupplier;
 import jdk.jpackage.test.Annotations.Test;
+import jdk.jpackage.test.JUnitUtils.ArrayConverter;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.converter.ConvertWith;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 public class TKitTest extends JUnitAdapter {
@@ -412,6 +417,36 @@ public class TKitTest extends JUnitAdapter {
         }
 
         assertTrue(Files.isSameFile(target, link));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "<empty>,'',','",
+        "a,0,a",
+        "a+b,01,'a,b'",
+    })
+    public void test_reduce(
+            String expectedToString,
+            String expectedOperationResult,
+            @ConvertWith(ArrayConverter.class) String[] operationLabels) {
+
+        var op = TKit.reduce(IntStream.range(0, operationLabels.length).mapToObj(idx -> {
+            return new UnaryOperator<String>() {
+
+                @Override
+                public String apply(String v) {
+                    return v + Integer.toString(idx);
+                }
+
+                @Override
+                public String toString() {
+                    return operationLabels[idx];
+                }
+            };
+        }).toList());
+
+        assertEquals(expectedOperationResult, op.apply(""));
+        assertEquals(expectedToString, op.toString());
     }
 
     private static void runAssertWithExpectedLogOutput(ThrowingRunnable<? extends Exception> action,
