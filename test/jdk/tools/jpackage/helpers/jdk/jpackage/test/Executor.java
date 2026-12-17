@@ -79,6 +79,7 @@ public final class Executor extends CommandArguments<Executor> {
         removeEnvVars = new HashSet<>(other.removeEnvVars);
         setEnvVars = new HashMap<>(other.setEnvVars);
         winTmpDir = other.winTmpDir;
+        addArguments(other.getAllArguments());
     }
 
     public Executor copy() {
