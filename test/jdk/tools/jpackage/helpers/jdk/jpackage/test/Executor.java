@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, 2026, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2019, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -87,13 +87,13 @@ public final class Executor extends CommandArguments<Executor> {
     }
 
     public Executor setExecutable(String v) {
-        return setExecutable(Path.of(v));
-    }
-
-    public Executor setExecutable(Path v) {
         executable = Objects.requireNonNull(v);
         toolProvider = null;
         return this;
+    }
+
+    public Executor setExecutable(Path v) {
+        return setExecutable(v.toString());
     }
 
     public Executor setToolProvider(ToolProvider v) {
@@ -111,6 +111,10 @@ public final class Executor extends CommandArguments<Executor> {
     }
 
     public Optional<Path> getExecutable() {
+        return getExecutableAsString().map(Path::of);
+    }
+
+    public Optional<String> getExecutableAsString() {
         return Optional.ofNullable(executable);
     }
 
@@ -443,10 +447,12 @@ public final class Executor extends CommandArguments<Executor> {
     }
 
     private Path executablePath() {
+        var executorPath = Path.of(executable);
+
         if (directory == null
-                || executable.isAbsolute()
-                || !Set.of(".", "..").contains(executable.getName(0).toString())) {
-            return executable;
+                || executorPath.isAbsolute()
+                || !Set.of(".", "..").contains(executorPath.getName(0).toString())) {
+            return executorPath;
         }
 
         // If relative path to executable is used it seems to be broken when
@@ -454,7 +460,7 @@ public final class Executor extends CommandArguments<Executor> {
         // directory first and on Linux it looks up for executable before
         // changing the directory. Use absolute path to executable to play
         // it safely on all platforms.
-        return executable.toAbsolutePath();
+        return executorPath.toAbsolutePath();
     }
 
     private Result runExecutable() throws IOException, InterruptedException {
@@ -621,7 +627,7 @@ public final class Executor extends CommandArguments<Executor> {
     }
 
     private ToolProvider toolProvider;
-    private Path executable;
+    private String executable;
     private final CommandOutputControl commandOutputControl;
     private Path directory;
     private final EnvironmentPatch envVarsPatch;
