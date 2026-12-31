@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -42,7 +43,7 @@ public final class CfgFile {
         TKit.assertTrue(section != null, String.format(
                 "Check section [%s] is found in [%s] cfg file", sectionName, id));
 
-        String value = section.getValue(key);
+        String value = section.getLastValue(key);
         TKit.assertNotNull(value, String.format(
                 "Check key [%s] is found in [%s] section of [%s] cfg file", key,
                 sectionName, id));
@@ -53,7 +54,7 @@ public final class CfgFile {
     public String getValueUnchecked(String sectionName, String key) {
         var section = getSection(sectionName);
         if (section != null) {
-            return section.getValue(key);
+            return section.getLastValue(key);
         } else {
             return null;
         }
@@ -70,6 +71,17 @@ public final class CfgFile {
             data.add(section);
         }
         section.data.add(Map.entry(key, value));
+        return this;
+    }
+
+    public boolean removeAllValues(String sectionName, String key) {
+        return Optional.ofNullable(getSection(sectionName)).map(section -> {
+            return section.removeAllValues(key);
+        }).orElse(false);
+    }
+
+    public CfgFile mutate(Consumer<CfgFile> mutator) {
+        mutator.accept(this);
         return this;
     }
 
@@ -126,7 +138,15 @@ public final class CfgFile {
         return null;
     }
 
+    public static CfgFile loadMutable(Path path) {
+        return load(path, true);
+    }
+
     public static CfgFile load(Path path) {
+        return load(path, false);
+    }
+
+    private static CfgFile load(Path path, boolean mutable) {
         TKit.trace(String.format("Read [%s] jpackage cfg file", path));
 
         final Pattern sectionBeginRegex = Pattern.compile( "\\s*\\[([^]]*)\\]\\s*");
@@ -140,9 +160,7 @@ public final class CfgFile {
             Matcher matcher = sectionBeginRegex.matcher(line);
             if (matcher.find()) {
                 if (currentSectionName != null) {
-                    sections.add(new Section(currentSectionName,
-                            Collections.unmodifiableList(new ArrayList<>(
-                                    currentSection))));
+                    sections.add(new Section(currentSectionName, new ArrayList<>(currentSection)));
                 }
                 currentSectionName = matcher.group(1);
                 currentSection.clear();
@@ -156,16 +174,21 @@ public final class CfgFile {
         }
 
         if (!currentSection.isEmpty()) {
-            sections.add(new Section(
-                    Optional.ofNullable(currentSectionName).orElse(""),
-                    Collections.unmodifiableList(currentSection)));
+            sections.add(new Section(Optional.ofNullable(currentSectionName).orElse(""), currentSection));
+        }
+
+        if (!mutable) {
+            sections = sections.stream().map(section -> {
+                return new Section(section.name(), Collections.unmodifiableList(section.data()));
+            }).toList();
         }
 
         return new CfgFile(sections, path.toString());
     }
 
     private static record Section(String name, List<Map.Entry<String, String>> data) {
-        String getValue(String key) {
+
+        String getLastValue(String key) {
             Objects.requireNonNull(key);
             for (var kvp : data.reversed()) {
                 if (key.equals(kvp.getKey())) {
@@ -173,6 +196,11 @@ public final class CfgFile {
                 }
             }
             return null;
+        }
+
+        boolean removeAllValues(String key) {
+            Objects.requireNonNull(key);
+            return data.removeIf(kvp -> key.equals(kvp.getKey()));
         }
     }
 
