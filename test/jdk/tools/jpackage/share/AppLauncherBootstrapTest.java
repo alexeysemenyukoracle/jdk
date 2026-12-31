@@ -158,7 +158,12 @@ public final class AppLauncherBootstrapTest {
         var result = HelloApp.configureEnvironment(executor).executeWithoutExitCodeCheck();
         if (expectSuccess) {
             result.assertExitCodeIsZero();
-            assertJavaHome(appRuntime, result);
+            assertJavaHome(WinPathFormat.detectPathFormat(appRuntime).map(pathFormat -> {
+                return switch (pathFormat) {
+                    case EXTENDED_UNC -> WIN_EXTENDED_UNC_PREFIX + appRuntime.substring(WIN_EXTENDED_UNC_PREFIX.length());
+                    default -> appRuntime;
+                };
+            }).orElse(appRuntime), result);
         } else {
             TKit.assertNotEquals(0, result.getExitCode(), String.format(
                     "Check command %s exited NOT with %d code",
@@ -204,7 +209,8 @@ public final class AppLauncherBootstrapTest {
                 new Object[] {PathOperation.WIN_EXTENDED_DRIVE, true},
                 new Object[] {prefixToLowerCase.apply(PathOperation.WIN_VOLUME_GUID), false},
                 new Object[] {prefixToLowerCase.apply(PathOperation.WIN_DOS_VOLUME_GUID), false},
-                new Object[] {prefixToLowerCase.apply(PathOperation.WIN_DOS_EXTENDED_UNC), false}
+                new Object[] {prefixToLowerCase.apply(PathOperation.WIN_DOS_EXTENDED_UNC), false},
+                new Object[] {prefixToLowerCase.apply(PathOperation.WIN_EXTENDED_UNC), true}
         );
     }
 

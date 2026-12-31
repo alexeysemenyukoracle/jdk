@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -40,6 +40,7 @@
 #include "PackageFile.h"
 #include "UniqueHandle.h"
 #include "ErrorHandling.h"
+#include "WinNamespacePrefix.h"
 #include "WinSysInfo.h"
 #include "WinErrorHandling.h"
 
@@ -266,11 +267,32 @@ void enableConsoleCtrlHandler(bool enable) {
 }
 
 
+tstring adjustUncPathPrefix(const tstring& path) {
+
+    const NamespacePrefix prefix(path);
+    switch (prefix.type()) {
+    case NamespacePrefix::EXTENDED_UNC: {
+        auto copy(path);
+        /* Replace \\?\[Uu][Nn][Cc]\ with \\?\UNC\ */
+
+        // java.io.WinNTFileSystem.stripLongOrUNCPrefix() caters only for case-sensitive "UNC" prefix.
+        // Running a Java app with "-cp \\?\UNC\localhost\C$\hello.jar Hello" args will work,
+        // but not                 "-cp \\?\unc\localhost\C$\hello.jar Hello"
+        // even though both paths to the jar are valid Windows paths.
+        copy.replace(4, 3, _T("UNC"));
+        return copy;
+    }
+    default:
+        return path;
+    }
+}
+
+
 void launchApp() {
     // [RT-31061] otherwise UI can be left in back of other windows.
     ::AllowSetForegroundWindow(ASFW_ANY);
 
-    const tstring launcherPath = SysInfo::getProcessModulePath();
+    const tstring launcherPath = adjustUncPathPrefix(SysInfo::getProcessModulePath());
     const tstring appImageRoot = FileUtils::dirname(launcherPath);
     const tstring appDirPath = FileUtils::mkpath() << appImageRoot << _T("app");
 
@@ -292,6 +314,8 @@ void launchApp() {
     const bool restart = needRestartLauncher(appLauncher, dummyCfgFile);
 
     std::unique_ptr<Jvm> jvm(appLauncher.createJvmLauncher());
+
+    jvm->setPath(adjustUncPathPrefix(jvm->getPath()));
 
     if (restart) {
         jvm->setEnvVariables();
