@@ -67,6 +67,66 @@ import jdk.jpackage.test.WinVirtualDrive;
 public final class AppLauncherBootstrapTest {
 
     /**
+     * Verify discovery of the app's configuration and runtime when the app launcher
+     * is started through a symlink.
+     */
+    @Test(ifNotOS = OperatingSystem.WINDOWS)
+    @Parameter("RELATIVE")
+    @Parameter("ABSOLUTE")
+    @Parameter("RELATIVE_CHAIN")
+    @Parameter("ABSOLUTE_CHAIN")
+    public static void testLauncherSymlink(LauncherSymlink symlinkType) throws IOException {
+
+        var cmd = printJavaHomeApp();
+
+        cmd.executeAndAssertImageCreated();
+
+        var launcher = symlinkType.createChain(cmd.appLauncherPath().toAbsolutePath());
+
+        TKit.assertTrue(Files.isSameFile(launcher, cmd.appLauncherPath()),
+                "Check the symlink resolves to the app launcher");
+
+        var result = HelloApp.configureAndExecute(0, new Executor()
+                .saveOutput()
+                .dumpOutput()
+                .setExecutable(launcher)
+                .setDirectory(TKit.createTempDirectory("cwd").toAbsolutePath()));
+
+        assertJavaHome(cmd.appLayout().runtimeHomeDirectory(), result);
+    }
+
+    enum LauncherSymlink {
+        RELATIVE(true, 1),
+        ABSOLUTE(false, 1),
+        RELATIVE_CHAIN(true, 2),
+        ABSOLUTE_CHAIN(false, 2),
+        ;
+
+        LauncherSymlink(boolean relative, int linkCount) {
+            if (linkCount <= 0) {
+                throw new IllegalArgumentException();
+            }
+            this.relative = relative;
+            this.linkCount = linkCount;
+        }
+
+        Path createChain(Path appLauncher) throws IOException {
+            if (!appLauncher.isAbsolute()) {
+                throw new IllegalArgumentException();
+            }
+            for (int i = 0; i < linkCount; i++) {
+                var alias = TKit.createTempDirectory("alias").resolve("a").toAbsolutePath();
+                var target = relative ? alias.getParent().relativize(appLauncher) : appLauncher;
+                appLauncher = Files.createSymbolicLink(alias, target);
+            }
+            return appLauncher;
+        }
+
+        private final boolean relative;
+        private final int linkCount;
+    }
+
+    /**
      * Test how it handles the value of the "app.runtime" property.
      */
     @Test

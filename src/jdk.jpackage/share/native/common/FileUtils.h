@@ -55,6 +55,41 @@ namespace FileUtils {
      */
     tstring normalizePath(tstring v);
 
+    // Returns the canonical version of the given path.
+    // Resolves symlinks, collapses './' and '../' path components.
+    // Removes trailing directory separators unless required by the root.
+    // An empty path denotes the current working directory.
+    //
+    // On Windows:
+    //   - removes leading extended path prefixes (\\?\ and \\?\UNC\);
+    //   - normalizes directory separators;
+    //   - uppercases the drive letter in ordinary (c:...) and extended drive paths (\\?\c:...).
+    //
+    // Examples on Windows (assuming no symbolic links):
+    //   "c:"                        -> current directory on drive C
+    //   "c:\"                       -> "C:\"
+    //   "c:/"                       -> "C:\"
+    //   "c:/a/.."                   -> "C:\"
+    //   "c:/a/.\./b/../e/"          -> "C:\a\e"
+    //   "c:\a\b\\"                  -> "C:\a\b"
+    //   "c:\a\/b\\/"                -> "C:\a\b"
+    //   "\\.\C:\"                   -> "\\.\C:\"
+    //   "\\.\C:\a/\"                -> "\\.\C:\a"
+    //   "\\.\c:\a"                  -> "\\.\c:\a"
+    //   "\\?\c:\a"                  -> "C:\a"
+    //   "\\server\share\a\b\"       -> "\\server\share\a\b"
+    //   "\\server\share\"           -> "\\server\share"
+    //   "\\?\UNC\server\share\"     -> "\\server\share"
+    //   "\\?\UNC\server\share\a\b\" -> "\\server\share\a\b"
+    //   "\\?\Unc\server\share\a\b\" -> "\\server\share\a\b"
+    //   "\\.\UNC\server\share\a\b\" -> "\\.\UNC\server\share\a\b"
+    //   "\\.\Unc\server\share\a\b\" -> "\\.\Unc\server\share\a\b"
+    //   "\\.\"                      -> throws
+    //   "\\?\Volume{GUID}\a\b"      -> throws
+    //   "\\?\"                      -> current directory
+    //
+    tstring canonicalizePath(const tstring& v);
+
     // Returns suffix of the path. If the given path has a suffix the first
     // character of the return value is '.'.
     // Otherwise return value if empty string.
