@@ -58,7 +58,7 @@ void initJvmLauncher() {
     const PackageFile pkgFile = PackageFile::loadFromAppDir(appDirPath);
 
     // Create JVM launcher and save in global variable.
-    AppLauncher appLauncher = AppLauncher()
+    AppLauncher appLauncher = AppLauncher(launcherPath)
         .setImageRoot(appImageRoot)
         .addJvmLibName(_T("Contents/Home/lib/libjli.dylib"))
         // add backup - older version such as JDK11 have it in jli sub-dir

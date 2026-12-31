@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2027, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -34,9 +34,9 @@
 #include "FileUtils.h"
 
 
-AppLauncher::AppLauncher() {
+AppLauncher::AppLauncher(const tstring& launcherPath) {
     setInitJvmFromCmdlineOnly(false);
-    launcherPath = SysInfo::getProcessModulePath();
+    this->launcherPath = launcherPath;
     args = SysInfo::getCommandArgs();
     externalCfgFile = nullptr;
 }

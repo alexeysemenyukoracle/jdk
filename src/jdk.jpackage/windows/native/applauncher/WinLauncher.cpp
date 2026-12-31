@@ -276,7 +276,7 @@ void launchApp() {
 
     const PackageFile pkgFile = PackageFile::loadFromAppDir(appDirPath);
 
-    AppLauncher appLauncher = AppLauncher().setImageRoot(appImageRoot)
+    AppLauncher appLauncher = AppLauncher(launcherPath).setImageRoot(appImageRoot)
         .addJvmLibName(_T("bin\\jli.dll"))
         .setAppDir(appDirPath)
         .setLibEnvVariableName(_T("PATH"))

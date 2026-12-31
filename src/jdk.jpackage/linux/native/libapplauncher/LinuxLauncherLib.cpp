@@ -56,7 +56,7 @@ void launchApp() {
 
     const Package ownerPackage = Package(pkgDesc);
 
-    AppLauncher appLauncher;
+    AppLauncher appLauncher(launcherPath);
     appLauncher.addJvmLibName(_T("lib/libjli.so"));
     // add backup - older version such as JDK11 have it in jli sub-dir
     appLauncher.addJvmLibName(_T("lib/jli/libjli.so"));
