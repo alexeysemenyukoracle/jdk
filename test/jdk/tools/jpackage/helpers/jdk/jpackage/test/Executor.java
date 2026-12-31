@@ -27,6 +27,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -36,14 +37,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.spi.ToolProvider;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import jdk.jpackage.internal.util.CommandLineFormat;
 import jdk.jpackage.internal.util.CommandOutputControl;
-import jdk.jpackage.internal.util.CommandOutputControl.UnexpectedResultException;
 import jdk.jpackage.internal.util.CommandOutputControl.UnexpectedExitCodeException;
+import jdk.jpackage.internal.util.CommandOutputControl.UnexpectedResultException;
 import jdk.jpackage.internal.util.RetryExecutor;
 import jdk.jpackage.internal.util.function.ExceptionBox;
 import jdk.jpackage.internal.util.function.ThrowingSupplier;
@@ -67,8 +69,7 @@ public final class Executor extends CommandArguments<Executor> {
         commandOutputControl = new CommandOutputControl()
                 .dumpStdout(TKit.state().out())
                 .dumpStderr(TKit.state().err());
-        removeEnvVars = new HashSet<>();
-        setEnvVars = new HashMap<>();
+        envVarsPatch = new EnvironmentPatch(Map.of(), Set.of());
     }
 
     public Executor(Executor other) {
@@ -76,9 +77,9 @@ public final class Executor extends CommandArguments<Executor> {
         executable = other.executable;
         commandOutputControl = other.commandOutputControl.copy();
         directory = other.directory;
-        removeEnvVars = new HashSet<>(other.removeEnvVars);
-        setEnvVars = new HashMap<>(other.setEnvVars);
+        envVarsPatch = new EnvironmentPatch(other.envVarsPatch);
         winTmpDir = other.winTmpDir;
+        addArguments(other.getAllArguments());
     }
 
     public Executor copy() {
@@ -123,14 +124,12 @@ public final class Executor extends CommandArguments<Executor> {
     }
 
     public Executor removeEnvVar(String envVarName) {
-        removeEnvVars.add(Objects.requireNonNull(envVarName));
-        setEnvVars.remove(envVarName);
+        envVarsPatch.remove(envVarName);
         return this;
     }
 
     public Executor setEnvVar(String envVarName, String envVarValue) {
-        setEnvVars.put(Objects.requireNonNull(envVarName), Objects.requireNonNull(envVarValue));
-        removeEnvVars.remove(envVarName);
+        envVarsPatch.set(envVarName, envVarValue);
         return this;
     }
 
@@ -463,9 +462,6 @@ public final class Executor extends CommandArguments<Executor> {
         command.add(executablePath().toString());
         command.addAll(args);
         ProcessBuilder builder = new ProcessBuilder(command);
-        if (winTmpDir != null) {
-            builder.environment().put("TMP", winTmpDir);
-        }
 
         StringBuilder sb = new StringBuilder(getPrintableCommandLine());
         sb.append("; ").append(commandOutputControl.description());
@@ -474,29 +470,15 @@ public final class Executor extends CommandArguments<Executor> {
             builder.directory(directory.toFile());
             sb.append(String.format("; in directory [%s]", directory));
         }
-        if (!setEnvVars.isEmpty()) {
-            final var defaultEnv = builder.environment();
-            final var envComm = Comm.compare(defaultEnv.keySet(), setEnvVars.keySet());
-            envComm.unique2().forEach(envVar -> {
-                trace(String.format("Adding %s=[%s] to environment", envVar, setEnvVars.get(envVar)));
-            });
-            envComm.common().forEach(envVar -> {
-                final var curValue = defaultEnv.get(envVar);
-                final var newValue = setEnvVars.get(envVar);
-                if (!curValue.equals(newValue)) {
-                    trace(String.format("Setting %s=[%s] in environment", envVar, setEnvVars.get(envVar)));
-                }
-            });
-            defaultEnv.putAll(setEnvVars);
+
+        var effectiveEnvVarPatch = envVarsPatch;
+
+        if (winTmpDir != null) {
+            effectiveEnvVarPatch = new EnvironmentPatch(effectiveEnvVarPatch);
+            effectiveEnvVarPatch.set("TMP", winTmpDir);
         }
-        if (!removeEnvVars.isEmpty()) {
-            final var defaultEnv = builder.environment().keySet();
-            final var envComm = Comm.compare(defaultEnv, removeEnvVars);
-            defaultEnv.removeAll(envComm.common());
-            envComm.common().forEach(envVar -> {
-                trace(String.format("Clearing %s in environment", envVar));
-            });
-        }
+
+        effectiveEnvVarPatch.applyTo(builder);
 
         return execute(sb, commandOutputControl.createExecutable(builder));
     }
@@ -562,11 +544,86 @@ public final class Executor extends CommandArguments<Executor> {
         TKit.trace(String.format("exec: %s", msg));
     }
 
+    private record EnvironmentPatch(Map<String, String> set, Set<String> remove) {
+
+        EnvironmentPatch {
+            set = new HashMap<>(Objects.requireNonNull(set));
+            remove = new HashSet<>(Objects.requireNonNull(remove));
+        }
+
+        EnvironmentPatch(EnvironmentPatch other) {
+            this(other.set(), other.remove());
+        }
+
+        void set(String name, String value) {
+            Objects.requireNonNull(name);
+            Objects.requireNonNull(value);
+            findEnvVar(name, set.keySet()).forEach(set::remove);
+            findEnvVar(name, remove).forEach(remove::remove);
+            set.put(name, value);
+        }
+
+        void remove(String name) {
+            Objects.requireNonNull(name);
+            findEnvVar(name, set.keySet()).forEach(set::remove);
+            findEnvVar(name, remove).forEach(remove::remove);
+            remove.add(name);
+        }
+
+        void applyTo(ProcessBuilder pb) {
+            if (set.isEmpty() && remove.isEmpty()) {
+                return;
+            }
+
+            final var defaultEnv = pb.environment();
+
+            for (var setVar : set.entrySet()) {
+                var existingNames = findEnvVar(setVar.getKey(), defaultEnv.keySet());
+
+                if (existingNames.isEmpty()) {
+                    trace("Adding %s=[%s] to environment".formatted(setVar.getKey(), setVar.getValue()));
+                } else if (!existingNames.stream().map(defaultEnv::get).allMatch(Predicate.isEqual(setVar.getValue()))) {
+                    trace("Setting %s=[%s] in environment".formatted(setVar.getKey(), setVar.getValue()));
+                    if (existingNames.size() > 1) {
+                        // Should never happen, but just in case...
+                        existingNames.stream().sorted().skip(1).forEach(existingName -> {
+                            trace("Clearing %s in environment".formatted(existingName));
+                        });
+                    }
+                } else {
+                    continue;
+                }
+
+                defaultEnv.keySet().removeAll(existingNames);
+                defaultEnv.put(setVar.getKey(), setVar.getValue());
+            }
+
+            for (var removeVar : remove) {
+                findEnvVar(removeVar, defaultEnv.keySet()).forEach(existingName -> {
+                    trace("Clearing %s in environment".formatted(existingName));
+                    defaultEnv.remove(existingName);
+                });
+            }
+        }
+
+        private static boolean envVarNameEquals(String a, String b) {
+            Objects.requireNonNull(a);
+            Objects.requireNonNull(b);
+            return TKit.isWindows() ? a.equalsIgnoreCase(b) : a.equals(b);
+        }
+
+        private static List<String> findEnvVar(String envVarName, Collection<String> envVarNames) {
+            Objects.requireNonNull(envVarName);
+            return envVarNames.stream().filter(v -> {
+                return envVarNameEquals(envVarName, v);
+            }).toList();
+        }
+    }
+
     private ToolProvider toolProvider;
     private Path executable;
     private final CommandOutputControl commandOutputControl;
     private Path directory;
-    private final Set<String> removeEnvVars;
-    private final Map<String, String> setEnvVars;
+    private final EnvironmentPatch envVarsPatch;
     private String winTmpDir;
 }
